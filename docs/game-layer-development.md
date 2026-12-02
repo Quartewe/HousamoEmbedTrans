@@ -28,7 +28,7 @@
 
 ## 2. 启动与 Hook
 
-LSP 由 `XposedEntry` 在目标应用 `Application.attach` 后交接 `MainHook`，注册进程寿命的在线信号接收器，首次 Activity resume 返回后执行一次 `initializeTarget`。沿既有顺序读取启动配置、绑定 HET、初始化 ShadowHook 并调用 `nativeStart`。HET 每次从后台进入前台时自行启动服务；服务成功接受 START 后向游戏包发送不含配置的在线信号。先开 HET 时，游戏仍走首次尝试，不需要等信号。
+LSP 由 `XposedEntry` 在目标应用 `Application.attach` 后，以模块 APK 及其同目录的 `lib/arm64` 创建 `PathClassLoader`，使用系统 ClassLoader 作为父加载器，再交接该加载器中的 `MainHook`；Java 库加载及 ShadowHook 内部 `dlopen` 共用已解压库的搜索目录。随后注册进程寿命的在线信号接收器，首次 Activity resume 返回后执行一次 `initializeTarget`。沿既有顺序读取启动配置、绑定 HET、初始化 ShadowHook 并调用 `nativeStart`。HET 每次从后台进入前台时自行启动服务；服务成功接受 START 后向游戏包发送不含配置的在线信号。先开 HET 时，游戏仍走首次尝试，不需要等信号。
 
 `UserSettings.InjectionMode` 选择 `lsp` / `root`，旧配置缺失时补为 `lsp`。入口位于主页状态卡片下方，点选后在配置锁内读取最新配置并仅修改该字段；保存失败恢复原选择。设置页不再提供此选项。HET 保存或导入配置时校验取值。游戏首次成功读取设置时选定本进程的入口，Provider 通信失败时等待恢复。`GameEntry` 在游戏进程内记录首选入口和共同运行时的 Class 身份。已有运行时取得初始化权时，两条线路共用该实例。后续在线信号仍由它处理，主页按实际端口显示连接状态。玩家切换设置后可以继续使用已连接的游戏。
 

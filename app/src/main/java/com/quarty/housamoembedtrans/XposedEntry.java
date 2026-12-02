@@ -5,6 +5,10 @@ import android.content.Context;
 
 import com.quarty.housamoembedtrans.bridge.HetBridgeContract;
 
+import java.io.File;
+
+import dalvik.system.PathClassLoader;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodHook;
@@ -26,9 +30,19 @@ public final class XposedEntry implements IXposedHookLoadPackage, IXposedHookZyg
         installed = true;
         XposedHelpers.findAndHookMethod(Application.class, "attach", Context.class,
             new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam hook) {
+                @Override protected void afterHookedMethod(MethodHookParam hook) throws Throwable {
                     if (!hook.hasThrowable()) {
-                        MainHook.start((Application) hook.thisObject, modulePath, "lsp", false);
+                        // Both APK variants extract their ARM64 game libraries here.
+                        // LSP's loader searches the APK, where our libraries are compressed.
+                        // The runtime needs this directory for Java loads and native dlopen.
+                        File libraries = new File(new File(modulePath).getParentFile(), "lib/arm64");
+                        ClassLoader runtimeLoader = new PathClassLoader(modulePath,
+                            libraries.getAbsolutePath(), ClassLoader.getSystemClassLoader());
+                        // Use the system parent so MainHook belongs to the runtime loader,
+                        // just as it does for Root, rather than LSP's module loader.
+                        runtimeLoader.loadClass("com.quarty.housamoembedtrans.MainHook")
+                            .getMethod("start", Application.class, String.class, String.class, boolean.class)
+                            .invoke(null, (Application) hook.thisObject, modulePath, "lsp", false);
                     }
                 }
             });

@@ -2764,6 +2764,7 @@ public class MainHook {
             // Online signals must never repeat ShadowHook/native initialization.
             sNativeInitializationStarted = true;
             int shadowHookResult = ShadowHook.init(new ShadowHook.ConfigBuilder()
+                .setLibLoader(MainHook::loadModuleLibrary)
                 .setMode(ShadowHook.Mode.UNIQUE)
                 .build());
             Log.game("[HousamoTrans] ShadowHook init result=" + shadowHookResult
@@ -2786,7 +2787,7 @@ public class MainHook {
                 return;
             }
 
-            System.loadLibrary("housamo_trans");
+            loadModuleLibrary("housamo_trans");
             Log.game("[HousamoTrans] Native library loaded successfully.");
 
             nativeStart(
@@ -2847,6 +2848,17 @@ public class MainHook {
                     "启动资源读取失败，请打开 HET 后重试：" + t.getMessage());
                 showWaitingForHet();
             }
+        }
+    }
+
+    private static void loadModuleLibrary(String name) {
+        Log.game("[HousamoTrans] Loading native library: " + name + " module=" + sModulePath);
+        try {
+            System.loadLibrary(name);
+        } catch (UnsatisfiedLinkError | SecurityException error) {
+            // ShadowHook converts loader exceptions to errno 100; retain the cause.
+            Log.e("HousamoTrans", "Native library load failed: " + name, error);
+            throw error;
         }
     }
 
