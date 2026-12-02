@@ -5,6 +5,7 @@
 #include "shadowhook.h"
 #include "runtime/choice_back.hpp"
 #include "runtime/continuation_source.hpp"
+#include "runtime/lah_page_rec.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -286,7 +287,6 @@ bool install_hook(uintptr_t il2cpp_base, const RuntimeConfig& config) {
         return false;
     }
     LOGI("shadowhook InitText success stub=%p", StubInitText);
-
-    return true;
+    return InstallLahPageRecHook(il2cpp_base + config.rva.chapter_add_scenario);
 }
 

@@ -120,7 +120,7 @@
     <string name="settings_field_text_mentioned_score">仅名称点名门槛</string>
     <string name="settings_field_related_num">关联提升门槛</string>
     <string name="settings_field_low_term_score">次要角色术语门槛</string>
-    <string name="settings_field_enable_page_rec_debug">批量获取已上线剧情</string>
+    <string name="settings_field_enable_page_rec_debug">批量获取当前剧情合集</string>
     <string name="settings_field_enable_parse_only_debug">启用仅解析诊断</string>
     <string name="settings_field_enable_failed_api_response_dump">保存失败响应诊断</string>
     <string name="settings_field_hint_protocol">选择兼容的翻译服务协议。</string>
@@ -155,8 +155,8 @@
     <string name="settings_field_hint_text_mentioned_score">只带入名称和译名，不附带完整资料。</string>
     <string name="settings_field_hint_related_num">与主要角色存在词典关联时提升为次要角色所需的关联数量。</string>
     <string name="settings_field_hint_low_term_score">公会、学校或来源世界至少被多少个次要角色共同关联时提供。</string>
-    <string name="settings_field_hint_enable_page_rec_debug">启用此按钮能在进入某个剧情后，批量获取在其之后的所有已上线的剧情，快速提交翻译任务。修改后需重启游戏。</string>
-    <string name="settings_field_hint_enable_parse_only_debug">只解析和记录剧情，不发起翻译请求。启用 批量获取已上线剧情 时，仅保存导出记录，不加入翻译任务或回写游戏。修改后需重启游戏。</string>
+    <string name="settings_field_hint_enable_page_rec_debug">进入任意一话后，批量获取同一剧情资源中包含的其他话数，并提交翻译任务。不同活动或章节需分别进入；目标语言官译已完整覆盖的剧情只导出。修改后需重启游戏。</string>
+    <string name="settings_field_hint_enable_parse_only_debug">只解析和记录剧情，不发起翻译请求。启用“批量获取当前剧情合集”时，仅保存导出记录，不加入翻译任务或回写游戏。修改后需重启游戏。</string>
     <string name="settings_field_hint_enable_failed_api_response_dump">高级调试：失败响应可能包含敏感内容，请按需开启。</string>
     <string name="settings_error_required">此项不能为空。</string>
     <string name="settings_error_integer">请输入整数。</string>

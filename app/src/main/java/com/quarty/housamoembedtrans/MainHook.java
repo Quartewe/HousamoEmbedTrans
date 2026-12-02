@@ -1302,6 +1302,7 @@ public class MainHook {
     private static final class RVA {
         long findScenarioData = 0;
         long initBase = 0;
+        long chapterAddScenario = 0;
         long initText = 0;
         long pageTextChange = 0;
         long addSelection = 0;
@@ -1583,6 +1584,7 @@ public class MainHook {
         rva.findScenarioData = parseRVA(rva_config.getString("RVA_FindScenarioData"));
         rva.initBase = parseRVA(rva_config.getString("RVA_InitBase"));
         rva.initText = parseRVA(rva_config.getString("RVA_InitText"));
+        rva.chapterAddScenario = parseRVA(rva_config.getString("RVA_ChapterAddScenario"));
         rva.pageTextChange = parseRVA(rva_config.getString("RVA_PageTextChange"));
         rva.addSelection = parseRVA(rva_config.getString("RVA_AddSelection"));
         rva.showSelection = parseRVA(rva_config.getString("RVA_ShowSelection"));

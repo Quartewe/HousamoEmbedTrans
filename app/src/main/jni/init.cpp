@@ -84,6 +84,7 @@ static RvaConfig jcls_to_rvaconfig(JNIEnv* env, jobject rvaConfigObj) {
     out.find_scenario_data = get_uintptr_field(env, rvaConfigObj, "findScenarioData");
     out.init_base = get_uintptr_field(env, rvaConfigObj, "initBase");
     out.init_text = get_uintptr_field(env, rvaConfigObj, "initText");
+    out.chapter_add_scenario = get_uintptr_field(env, rvaConfigObj, "chapterAddScenario");
     out.page_text_change = get_uintptr_field(env, rvaConfigObj, "pageTextChange");
     out.add_selection = get_uintptr_field(env, rvaConfigObj, "addSelection");
     out.show_selection = get_uintptr_field(env, rvaConfigObj, "showSelection");

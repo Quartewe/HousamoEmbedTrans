@@ -73,6 +73,7 @@ ARM64 helper 在远程调用前保存 GPR、FP/SIMD 和内核提供的完整普�
 | `AdvUguiSelection.Init` | 原函数返回后登记当前选择按钮及其数据/文本组件 |
 | `AdvUguiSelection.ClearAll` | 原函数执行前清空已登记按钮映射 |
 | `InitBase` / `InitText` | 仅 `EnablePageRecDebug` 开启时安装，记录已初始化 label，供 PageRec 按 Scene 导出 |
+| `AdvChapterData.AddScenario` | LAH 批量模式下，将本次选中的 `AdvImportBook` 中其他 sheet 交回原方法加入临时表，随后由原 `BootInitChapter` 统一初始化 |
 | `il2cpp_runtime_invoke` | QuestWriter 识别 `UnityEngine.UnitySynchronizationContext.ExecuteTasks` 返回时机并消费回写队列 |
 
 `AddSelection`、`ShowSelection` 出现在配置中不代表当前 Hook 安装了它们。当前选项刷新也不靠重新调用这两个方法。
@@ -189,6 +190,8 @@ FindScenarioData 返回
 解析先区分成功、官方译文跳过与失败，再提交回写目标集。每条非空 Text／Selection 来源只统计同一行的目标语言文本，所有页解析成功后汇总。来源条数大于零且全部有对应官译时才跳过；部分覆盖继续捕获，额外译文行不能补足缺译。`CatchScenario` 还维护当前进程的 `caught_scenarios` 捕获记录；磁盘状态分流不意味着完全没有内存去重。
 
 官方译文的列号从当前命令的 `RowData -> grid -> rows[headerRow].strings` 即读即取：`en` 对应 `English`，`zh-tw` 对应 `ChineseTraditional`，`zh-cn` 对应 `ChineseSimplified`。不缓存表头或列号，也不保留额外的游戏对象指针；缺列或该行单元格为空时，不因官方译文排除 Scene。表头不可读取时走解析失败，不能将读取失败当作语言缺失。Text 与 Selection 均遵守此规则。PageRec 复用相同的即时列名读取，保持简中、繁中、日文的逐条回退顺序。
+
+LAH 按 `AdvLabelInfo` 只加载指定话，单靠 `InitBase` / `InitText` 无法发现同一本中的其他话。批量模式额外 hook `AdvChapterData.AddScenario`，保留原入口信息，仅将 `SheetName` 依次替换为当前 `BookName` 对应资源中的其他 sheet，调用原方法完成去重、`InitLink` 和对象构建。之后仍由游戏的 `BootInitChapter` 注册和初始化，PageRec 沿原标签队列导出。ARM64 `AdvLabelInfo` 是 40 字节值类型，包含四个字符串引用和一个布尔值；更新 RVA 时同时核对该签名。范围限于本次选中的剧情资源，不同活动、章节或单独打包的尾声需分别进入。关闭批量模式时不安装此 hook。
 
 PageRec 完成整份导出，同时按其本地化来源统计完整官译覆盖，包含续写还原的原始行。开启 PageRec 且未开启“仅解析诊断”时，只有完整覆盖才跳过翻译任务；部分覆盖沿正常任务链处理。这个标记仅在本次解析和提交间传递，不写入 Scene JSON，也不将官方正文伪装成 HET 已完成译文。此前已生成的任务不自动取消。
 

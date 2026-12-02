@@ -120,7 +120,7 @@
     <string name="settings_field_text_mentioned_score">Name-only mention threshold</string>
     <string name="settings_field_related_num">Relations needed for promotion</string>
     <string name="settings_field_low_term_score">Secondary-character term threshold</string>
-    <string name="settings_field_enable_page_rec_debug">Enable PageRec</string>
+    <string name="settings_field_enable_page_rec_debug">Capture the current story collection</string>
     <string name="settings_field_enable_parse_only_debug">Parse-only diagnostics</string>
     <string name="settings_field_enable_failed_api_response_dump">Save failed responses</string>
     <string name="settings_field_hint_protocol">Choose a compatible translation API protocol.</string>
@@ -155,7 +155,7 @@
     <string name="settings_field_hint_text_mentioned_score">Include only names and translations, without the full profile.</string>
     <string name="settings_field_hint_related_num">Number of dictionary relations to primary characters needed to become a secondary character.</string>
     <string name="settings_field_hint_low_term_score">Minimum secondary characters sharing a guild, school or origin world before including that term.</string>
-    <string name="settings_field_hint_enable_page_rec_debug">Captures complete scenes through PageRec, using Simplified Chinese, then Traditional Chinese, then Japanese. Scenes are exported and use normal translation and game write-back; scenes with official target-language translations are only exported. Multiple loaded scenes may be processed at once. To record only, enable Parse-only diagnostics under Debug options. Restart the game after changing this setting.</string>
+    <string name="settings_field_hint_enable_page_rec_debug">Entering an episode captures the other episodes included in the same story resource and submits translation tasks. Enter other events or chapters separately. Scenes fully covered by official target-language translations are only exported. For export only, enable Parse-only diagnostics. Restart the game after changing this setting.</string>
     <string name="settings_field_hint_enable_parse_only_debug">Parse and record scenes without requesting translation. With PageRec enabled, only keep exported records, without creating translation tasks or writing back to the game. Restart the game after changing this setting.</string>
     <string name="settings_field_hint_enable_failed_api_response_dump">Failed responses may contain sensitive content. Enable only when needed.</string>
     <string name="settings_error_required">This field is required.</string>

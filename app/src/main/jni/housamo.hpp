@@ -191,6 +191,7 @@ struct RvaConfig {
     uintptr_t find_scenario_data = 0;
     uintptr_t init_base = 0;
     uintptr_t init_text = 0;
+    uintptr_t chapter_add_scenario = 0;
     uintptr_t page_text_change = 0;
     uintptr_t add_selection = 0;
     uintptr_t show_selection = 0;

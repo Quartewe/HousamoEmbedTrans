@@ -40,6 +40,7 @@ bool valid_rva_config(const RvaConfig& config) {
         {"find_scenario_data", config.find_scenario_data},
         {"init_base", config.init_base},
         {"init_text", config.init_text},
+        {"chapter_add_scenario", config.chapter_add_scenario},
         {"page_text_change", config.page_text_change},
         {"add_selection", config.add_selection},
         {"show_selection", config.show_selection},

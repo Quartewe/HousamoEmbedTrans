@@ -9,6 +9,7 @@ add_library(housamo_trans SHARED
     src/main/jni/init.cpp
     src/main/jni/init_config.cpp
     src/main/jni/runtime/hook.cpp
+    src/main/jni/runtime/lah_page_rec.cpp
     src/main/jni/runtime/ilcpp_reader.cpp
     src/main/jni/runtime/quest_writer.cpp
     src/main/jni/runtime/choice_back.cpp

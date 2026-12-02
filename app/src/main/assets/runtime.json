@@ -5,6 +5,7 @@
             "RVA_FindScenarioData": "0x2AFA1A4",
             "RVA_InitBase": "0x2AE2ABC",
             "RVA_InitText": "0x2AEAFCC",
+            "RVA_ChapterAddScenario": "0x2AF8BF8",
             "RVA_PageTextChange": "0x2B32B54",
             "RVA_AddSelection": "0x2B355BC",
             "RVA_ShowSelection": "0x2B359B4",
