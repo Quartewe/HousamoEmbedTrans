@@ -330,11 +330,23 @@ const char* inject(const HetRootRequest& request, ProcessIdentity target, OwnerP
         return waitForBootstrap(memory, state, error, target, owner);
     }
 #if defined(__x86_64__)
-    // A translated game library proves the bridge has started loading ARM64.
-    // Wait without tracing so the game can finish creating its bridge namespace.
+    // A mapped ARM64 library can still be inside NativeBridge/JNI_OnLoad.
+    // Interrupting that load and re-entering the bridge from the same thread
+    // times out. Metadata is mapped later by il2cpp_init on Unity's thread,
+    // after the Java startup loader has returned. Observe it without ptrace.
     if (!memory.elfScanner.findElf("/libil2cpp.so", EScanElfType::Emulated).isValid()) {
         return "WAIT_RUNTIME";
     }
+    std::ifstream maps("/proc/" + std::to_string(pid) + "/maps");
+    std::string mapping;
+    bool metadataMapped = false;
+    while (std::getline(maps, mapping)) {
+        if (mapping.ends_with("/global-metadata.dat")) {
+            metadataMapped = true;
+            break;
+        }
+    }
+    if (!metadataMapped) return "WAIT_RUNTIME";
 #endif
     if (!owner.receive(0)) return "CANCELED";
 
