@@ -6,6 +6,7 @@
 #include "runtime/choice_back.hpp"
 #include "runtime/continuation_source.hpp"
 #include "runtime/lah_page_rec.hpp"
+#include "runtime/lah_font.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -151,6 +152,7 @@ static void ObservePageTextChange(void* self, void* adv_page, void* method) {
         // 调用原函数
         RawPageTextChange(self, adv_page, method);  
     }
+    ApplyLahMessageFont(self);
     SubmitPageTextChangeFn(adv_page);
     return;
 }
@@ -174,6 +176,7 @@ static void ObserveSelectionChange(void* self, void* data, void* button_clicked_
         RawSelectionInit(self, data, button_clicked_event, method);  
     }
     SubmitSelectionItem(self);
+    ApplyLahSelectionFont(self);
     return;
 }
 
