@@ -20,7 +20,7 @@
     <string name="continuation_choices">Allow additional choices</string>
     <string name="continuation_choices_hint">The response can offer new choices with separate branches.</string>
     <string name="continuation_three_step">NSFW?</string>
-    <string name="continuation_three_step_hint">When enabled, prepare the context, write the passage, then arrange its dialogue and staging.</string>
+    <string name="continuation_three_step_hint">Only be tested on the gemini 4 series models.</string>
     <string name="continuation_target">Dialogue target</string>
     <string name="continuation_target_hint">Approximate dialogue lines per route before it rejoins the story.</string>
     <string name="continuation_unlimited">Unlimited</string>
