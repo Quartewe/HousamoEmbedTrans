@@ -1696,8 +1696,6 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             );
         }
         return Arrays.asList(
-            bool("show-story-auto-button", R.string.settings_field_show_story_auto_button, R.string.settings_hint_show_story_auto_button, new String[] {"ShowStoryAutoButton"}),
-            slider("story-auto-speed", R.string.settings_field_story_auto_speed, R.string.settings_hint_story_auto_speed, new String[] {"StoryAutoSpeedPercent"}, 0, 100, 1, true),
             bool("enable-parse-only-debug", R.string.settings_field_enable_parse_only_debug, R.string.settings_field_hint_enable_parse_only_debug, new String[] {"EnableParseOnlyDebug"}),
             bool("enable-failed-api-response-dump", R.string.settings_field_enable_failed_api_response_dump, R.string.settings_field_hint_enable_failed_api_response_dump, new String[] {"EnableFailedApiResponseDump"}),
             bool("enable-api-body-logging", R.string.settings_field_enable_api_body_logging, R.string.settings_field_hint_enable_api_body_logging, new String[] {"EnableApiBodyLogging"}),

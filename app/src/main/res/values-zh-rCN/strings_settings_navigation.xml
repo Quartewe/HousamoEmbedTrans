@@ -122,10 +122,6 @@
     <string name="settings_field_low_term_score">次要角色术语门槛</string>
     <string name="settings_field_enable_page_rec_debug">批量获取已上线剧情</string>
     <string name="settings_field_enable_parse_only_debug">启用仅解析诊断</string>
-    <string name="settings_field_show_story_auto_button">显示 AUTO 按钮</string>
-    <string name="settings_hint_show_story_auto_button">在剧情对白框的 LOG 左侧显示 AUTO，点击即可开始或停止自动播放。保存后重启游戏生效。</string>
-    <string name="settings_field_story_auto_speed">自动翻页速度</string>
-    <string name="settings_hint_story_auto_speed">越靠右，每句对白显示完后停留的时间越短。保存后重启游戏生效。</string>
     <string name="settings_field_enable_failed_api_response_dump">保存失败响应诊断</string>
     <string name="settings_field_hint_protocol">选择兼容的翻译服务协议。</string>
     <string name="settings_field_hint_base_url">留空表示使用服务默认地址；也可填写兼容服务地址。</string>

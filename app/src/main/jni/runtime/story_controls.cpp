@@ -11,18 +11,12 @@ struct Vec2 { float x, y; };
 struct Color { float r, g, b, a; };
 struct Control {
     const char* path;
-    bool textMode = false;
     Root object{}, toggle{}, label{};
     Color normal{};
 };
 Control windows[] = {
-    {"UI/MessageWindowManager/MessageWindow/RootChildren", false},
-    {"UI/MessageWindowManager/MessageWindow_theater/RootChildren", false},
-    {"UI/MessageWindowManager/MessageWindow/RootChildren", true},
-    {"UI/MessageWindowManager/MessageWindow_theater/RootChildren", true}
+    {"UI/MessageWindowManager/MessageWindow/RootChildren"}
 };
-Root config, ui, selection;
-bool requested = false;
 bool bound = false;
 Clock::time_point nextBind{};
 
@@ -89,12 +83,10 @@ template<class T> bool ReadValue(void* owner, const char* getter, T& out) {
 
 void ShowState(Control& control) {
     if (!control.toggle.Get()) return;
-    bool selected = control.textMode ? IsQuestOriginalText() : requested;
+    bool selected = IsQuestOriginalText();
     SetBool(control.toggle.Get(), "set_isOn", selected);
-    if (control.textMode) {
-        void* title[] = {api.string_new(selected ? "原文" : "译文")};
-        api.Call(control.label.Get(), "set_text", 1, title);
-    }
+    void* title[] = {api.string_new(selected ? "原文" : "译文")};
+    api.Call(control.label.Get(), "set_text", 1, title);
     Color color = selected ? Color{1.0f, 0.83f, 0.32f, control.normal.a} : control.normal;
     void* args[] = {&color};
     api.Call(control.label.Get(), "set_color", 1, args);
@@ -129,11 +121,10 @@ bool Bind(Control& control, void* engineTransform) {
     void* toggle = nullptr;
     void* addArgs[] = {toggleType};
     void* graphicArgs[] = {image};
-    void* titleArgs[] = {api.string_new(control.textMode ? "译文" : "AUTO")};
-    void* nameArgs[] = {api.string_new(control.textMode ? "HetTextModeButton" : "HetAutoButton")};
+    void* titleArgs[] = {api.string_new("译文")};
+    void* nameArgs[] = {api.string_new("HetTextModeButton")};
     const float gap = (closePos.x - closeSize.x / 2) - (pos.x + size.x / 2);
-    int slot = control.textMode && g_runtime_config.show_story_auto_button ? 2 : 1;
-    pos.x -= slot * (size.x + gap);
+    pos.x -= size.x + gap;
     void* positionArgs[] = {&pos};
     if (Named(clone.Get(), "GetComponent", "Button") ||
         !api.Call(clone.Get(), "AddComponent", 1, addArgs, &toggle) || !toggle
@@ -157,54 +148,29 @@ void Update(void* engine, bool restoring) {
     if (!engine) return;
     if (!bound && Clock::now() >= nextBind) {
         nextBind = Clock::now() + std::chrono::seconds(1);
-        if (!config.Get()) {
-            config = Root(api.Get(engine, "get_Config"));
-        }
-        if (!ui.Get()) ui = Root(api.Get(engine, "get_UiManager"));
-        if (!selection.Get()) selection = Root(api.Get(engine, "get_SelectionManager"));
-        if (!config.Get() || !ui.Get() || !selection.Get()) return;
         void* transform = api.Get(engine, "get_transform");
         bound = true;
         for (auto& control : windows) {
-            if (!control.textMode && !g_runtime_config.show_story_auto_button) continue;
             if (!control.object.Get() && !Bind(control, transform)) bound = false;
         }
-        if (bound) LOGI("[StoryControls] dialogue controls ready");
+        if (bound) LOGI("[StoryControls] text mode control ready");
     }
 
     for (auto& control : windows) {
         if (!control.toggle.Get()) continue;
-        if (control.textMode) SetBool(control.toggle.Get(), "set_interactable", !restoring);
-        bool selected = control.textMode ? IsQuestOriginalText() : requested;
+        SetBool(control.toggle.Get(), "set_interactable", !restoring);
+        bool selected = IsQuestOriginalText();
         bool on = api.Bool(control.toggle.Get(), "get_isOn", selected);
         if (on != selected) {
-            if (control.textMode) {
-                if (!restoring) SetQuestOriginalText(on);
-                for (auto& window : windows) ShowState(window);
-                break;
-            }
-            requested = on;
-            if (!on) SetBool(config.Get(), "set_IsAutoBrPage", false);
-            if (on) {
-                float speed = g_runtime_config.story_auto_speed;
-                void* args[] = {&speed};
-                api.Call(config.Get(), "set_AutoBrPageSpeed", 1, args);
-            }
+            if (!restoring) SetQuestOriginalText(on);
             for (auto& window : windows) ShowState(window);
             break;
         }
     }
-    // Default UI status excludes the backlog and the hidden message window.
-    if (!requested) return;
-    bool play = !restoring && api.Int(ui.Get(), "get_Status") == 0
-        && !api.Bool(selection.Get(), "get_IsShowing", true);
-    if (g_runtime_config.show_story_auto_button && config.Get() && play != api.Bool(config.Get(), "get_IsAutoBrPage"))
-        SetBool(config.Get(), "set_IsAutoBrPage", play);
 }
 
 void EndSession() {
     SetQuestOriginalText(false, false);
-    if (requested && config.Get()) SetBool(config.Get(), "set_IsAutoBrPage", false);
     for (auto& control : windows) {
         if (control.object.Get()) {
             SetBool(control.object.Get(), "SetActive", false);
@@ -214,10 +180,7 @@ void EndSession() {
         control.toggle.Reset();
         control.label.Reset();
     }
-    config.Reset();
-    ui.Reset();
-    selection.Reset();
-    requested = bound = false;
+    bound = false;
     nextBind = {};
 }
 } // namespace het::story_controls

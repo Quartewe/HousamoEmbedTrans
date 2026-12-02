@@ -93,7 +93,7 @@ Native 在 Unity 线程完成状态变更并复制字符串，经 `MainHook.repo
 
 LAH 的 `ReadScenarioQuestLabel` 当前返回空值，`ProcessOpenStory` 返回不可用。Scene 格式仍保留可选 `quest_label`，但不会沿用 Housamo 的 `Master_Quest` 或 `SceneLoader` 打开剧情。用户在游戏中手动进入剧情；补齐 LAH 的回想入口和结束返回流程后再开放这一功能。
 
-`story_controls.cpp` 统一承接 AUTO 和原文／译文按钮。原文切换在 Unity 线程调用 `SetQuestOriginalText`，复用已保存的原始行和译文快照，并刷新当前正文与选项；失败时尝试恢复此前显示模式。切换状态不改变磁盘 Scene。LAH 保留“不主动关闭游戏原生 AUTO”的适配。
+`story_controls.cpp` 仅承接原文／译文按钮。原文切换在 Unity 线程调用 `SetQuestOriginalText`，复用已保存的原始行和译文快照，并刷新当前正文与选项；失败时尝试恢复此前显示模式。切换状态不改变磁盘 Scene。LAH 已移除模块 AUTO 按钮、速度设置及 JNI 参数，不再读取或写入游戏的自动播放状态，也不再查找 Housamo 的 `MessageWindow_theater`。原文／译文按钮保留普通窗口查找路径，LAH 窗口适配及切换验收另行处理。
 
 按钮目前仍通过 HET 的 `MessageWindow` / `MessageWindow_theater` 路径寻找模板；LAH 的控件和 Echo 窗口适配尚未完成。这部分仅完成公共代码合并和编译，不作为已可用功能宣告。
 
