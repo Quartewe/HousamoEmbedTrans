@@ -12,9 +12,11 @@ import org.json.JSONObject;
 public final class StartupSettings {
     private StartupSettings() {}
 
-    public static void normalizeStoryAutoSettings(JSONObject settings) throws Exception {
+    public static void normalizeStoryControlSettings(JSONObject settings) throws Exception {
         if (!settings.has("ShowStoryAutoButton")) settings.put("ShowStoryAutoButton", true);
         requireBoolean(settings, "ShowStoryAutoButton", "UserSettings");
+        if (!settings.has("ShowStoryTextModeButton")) settings.put("ShowStoryTextModeButton", true);
+        requireBoolean(settings, "ShowStoryTextModeButton", "UserSettings");
         if (!settings.has("StoryAutoSpeedPercent")) settings.put("StoryAutoSpeedPercent", 50);
         Object raw = settings.get("StoryAutoSpeedPercent");
         if (raw instanceof Number) {

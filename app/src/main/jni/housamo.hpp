@@ -247,6 +247,7 @@ struct RuntimeConfig {
     bool enable_ruby_translation = false;
     bool parse_only_debug = false;
     bool show_story_auto_button = true;
+    bool show_story_text_mode_button = true;
     float story_auto_speed = 0.5f;
 };
 
@@ -573,6 +574,7 @@ bool make_runtime_config(
     bool enable_ruby_translation,
     bool parse_only_debug,
     bool show_story_auto_button,
+    bool show_story_text_mode_button,
     float story_auto_speed,
     bool overwrite_existing,
     const std::string& base_dir,

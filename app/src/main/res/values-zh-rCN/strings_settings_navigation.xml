@@ -124,6 +124,8 @@
     <string name="settings_field_enable_parse_only_debug">启用仅解析诊断</string>
     <string name="settings_field_show_story_auto_button">显示 AUTO 按钮</string>
     <string name="settings_hint_show_story_auto_button">在剧情对白框的 LOG 左侧显示 AUTO，点击即可开始或停止自动播放。保存后重启游戏生效。</string>
+    <string name="settings_field_show_story_text_mode_button">显示原文／译文按钮</string>
+    <string name="settings_hint_show_story_text_mode_button">在剧情对白框中显示原文／译文按钮，点击即可切换当前显示的文本。保存后重启游戏生效。</string>
     <string name="settings_field_story_auto_speed">自动翻页速度</string>
     <string name="settings_hint_story_auto_speed">越靠右，每句对白显示完后停留的时间越短。保存后重启游戏生效。</string>
     <string name="settings_field_enable_failed_api_response_dump">保存失败响应诊断</string>

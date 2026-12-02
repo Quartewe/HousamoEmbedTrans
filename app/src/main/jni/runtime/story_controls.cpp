@@ -155,6 +155,7 @@ bool Bind(Control& control, void* engineTransform) {
 
 void Update(void* engine, bool restoring) {
     if (!engine) return;
+    if (!g_runtime_config.show_story_auto_button && !g_runtime_config.show_story_text_mode_button) return;
     if (!bound && Clock::now() >= nextBind) {
         nextBind = Clock::now() + std::chrono::seconds(1);
         if (!config.Get()) {
@@ -167,7 +168,9 @@ void Update(void* engine, bool restoring) {
         void* transform = api.Get(engine, "get_transform");
         bound = true;
         for (auto& control : windows) {
-            if (!control.textMode && !g_runtime_config.show_story_auto_button) continue;
+            bool enabled = control.textMode ? g_runtime_config.show_story_text_mode_button
+                                            : g_runtime_config.show_story_auto_button;
+            if (!enabled) continue;
             if (!control.object.Get() && !Bind(control, transform)) bound = false;
         }
         if (bound) LOGI("[StoryControls] dialogue controls ready");

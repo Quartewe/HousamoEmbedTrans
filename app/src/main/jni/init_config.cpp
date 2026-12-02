@@ -160,6 +160,7 @@ bool make_runtime_config(
     bool enable_ruby_translation,
     bool parse_only_debug,
     bool show_story_auto_button,
+    bool show_story_text_mode_button,
     float story_auto_speed,
     bool overwrite_existing,
     const std::string& base_dir,
@@ -201,6 +202,7 @@ bool make_runtime_config(
     out->enable_ruby_translation = enable_ruby_translation;
     out->parse_only_debug = parse_only_debug;
     out->show_story_auto_button = show_story_auto_button;
+    out->show_story_text_mode_button = show_story_text_mode_button;
     out->story_auto_speed = story_auto_speed;
     out->overwrite_existing = overwrite_existing;
     out->base_dir = base_dir;

@@ -1377,7 +1377,7 @@ public final class ConfigStore {
             );
         }
         StartupSettings.normalizeSceneSyncSettings(userSettings);
-        StartupSettings.normalizeStoryAutoSettings(userSettings);
+        StartupSettings.normalizeStoryControlSettings(userSettings);
         JSONObject normalized = new JSONObject();
         normalized.put("Version", version);
         normalized.put("UserSettings", userSettings);
@@ -1567,6 +1567,7 @@ public final class ConfigStore {
             && !userSettings.has("EnablePageRecTasks")
             && userSettings.has("DebugOmitThinkingParameters")
             && userSettings.has("ShowStoryAutoButton")
+            && userSettings.has("ShowStoryTextModeButton")
             && userSettings.has("StoryAutoSpeedPercent")
             && translationApi.has("MaxTokens")
             && translationApi.has("PendingSummaryMode")

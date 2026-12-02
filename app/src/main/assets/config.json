@@ -6,6 +6,7 @@
         "EnableRubyTranslation": false,
         "EnableParseOnlyDebug": false,
         "ShowStoryAutoButton": true,
+        "ShowStoryTextModeButton": true,
         "StoryAutoSpeedPercent": 50,
         "EnableFailedApiResponseDump": false,
         "EnableApiBodyLogging": false,

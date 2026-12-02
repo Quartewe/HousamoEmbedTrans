@@ -203,6 +203,7 @@ public final class SettingsCategory {
             );
         }
         return userSettings.optBoolean("ShowStoryAutoButton", true)
+                || userSettings.optBoolean("ShowStoryTextModeButton", true)
                 || userSettings.optBoolean("EnableParseOnlyDebug", false)
                 || userSettings.optBoolean("EnableFailedApiResponseDump", false)
                 || userSettings.optBoolean("EnableApiBodyLogging", false)
