@@ -30,8 +30,8 @@ def number(config, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("script", choices=SCRIPTS)
-    parser.add_argument("--runtime", type=Path,
-                        default=ROOT / "app/src/main/assets/runtime.json")
+    parser.add_argument("--runtime", type=Path, required=True,
+                        help="Explicit offline JSON with GameVersion and RuntimeConfigs")
     parser.add_argument("--scene-filter", default="",
                         help="Branch graph only: substring of scene name or requested label")
     args = parser.parse_args()

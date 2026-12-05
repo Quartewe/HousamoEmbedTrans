@@ -1,7 +1,6 @@
 package com.quarty.housamoembedtrans.ui;
 
 import com.quarty.housamoembedtrans.R;
-import com.quarty.housamoembedtrans.HousamoApplication;
 import com.quarty.housamoembedtrans.bridge.HetBridgeContract;
 import com.quarty.housamoembedtrans.runtime.SceneSyncRuntimeState;
 import com.quarty.housamoembedtrans.runtime.RuntimeControlStore;
@@ -79,7 +78,6 @@ public final class HomeActivity extends AppCompatActivity {
     private TextView updateStatusView;
     private TextView conflictsView;
     private TextView appVersionView;
-    private TextView resourceVersionView;
     private TextView gameVersionView;
     private TextView targetLanguageView;
     private MaterialButtonToggleGroup injectionModeControl;
@@ -98,8 +96,6 @@ public final class HomeActivity extends AppCompatActivity {
 
     private String currentAppVersion = "";
     private String latestAppVersion = "";
-    private String resourceVersion = "";
-    private boolean resourceUpdateAvailable;
     private String gameVersion = "";
     private String targetLanguage = "";
 
@@ -208,7 +204,6 @@ public final class HomeActivity extends AppCompatActivity {
         updateStatusView = findViewById(R.id.tv_home_update_status);
         conflictsView = findViewById(R.id.tv_home_conflicts);
         appVersionView = findViewById(R.id.tv_home_app_version);
-        resourceVersionView = findViewById(R.id.tv_home_resource_version);
         gameVersionView = findViewById(R.id.tv_home_game_version);
         targetLanguageView = findViewById(R.id.tv_home_target_language);
         injectionModeControl = findViewById(R.id.home_injection_mode);
@@ -224,25 +219,6 @@ public final class HomeActivity extends AppCompatActivity {
             if (!stylePreview) startActivity(new Intent(this, GameUpdateActivity.class));
         });
         renderControl.setOnClickListener(view -> onRenderControlClicked());
-        View resourceEntry = (View) resourceVersionView.getParent();
-        resourceEntry.setClickable(true);
-        resourceEntry.setFocusable(true);
-        resourceEntry.setOnClickListener(view -> {
-            if (stylePreview) return;
-            resourceEntry.setEnabled(false);
-            Toast.makeText(this, R.string.home_resource_checking, Toast.LENGTH_SHORT).show();
-            ((HousamoApplication) getApplication()).getRuntimeResourceUpdater()
-                .requestCheck(message -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    resourceEntry.setEnabled(true);
-                    loadMetadataAsync();
-                    new UiMaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.home_info_resource_version)
-                        .setMessage(message)
-                        .setPositiveButton(R.string.settings_rebuild_close, null)
-                        .show();
-                });
-        });
         findViewById(R.id.card_home_tasks).setOnClickListener(
             view -> openTasks()
         );
@@ -266,7 +242,6 @@ public final class HomeActivity extends AppCompatActivity {
         if (!getResources().getBoolean(R.bool.updates_enabled)) {
             findViewById(R.id.card_home_game_update).setEnabled(false);
             updateCard.setEnabled(false);
-            resourceEntry.setEnabled(false);
         }
         findViewById(R.id.card_home_github).setOnClickListener(view -> {
             if (!stylePreview) {
@@ -356,11 +331,6 @@ public final class HomeActivity extends AppCompatActivity {
             && !currentAppVersion.isEmpty()
             && !latestAppVersion.isEmpty()
             && !latestAppVersion.equals(currentAppVersion);
-        resourceVersion = payload.optString("resource_version", "").trim();
-        resourceUpdateAvailable = payload.optBoolean(
-            "resource_update_available",
-            false
-        );
         gameVersion = payload.optString("game_version", "").trim();
         renderPaused = payload.optBoolean("render_paused", false);
         targetLanguage = payload.optString("target_language", "").trim();
@@ -635,15 +605,13 @@ public final class HomeActivity extends AppCompatActivity {
                     .getString("InjectionMode");
                 metadata = new HomeMetadata(
                     installedVersionOf(HetBridgeContract.TARGET_PACKAGE),
-                    store.loadJson(ConfigStore.RUNTIME_FILE_NAME).json
-                        .getString("GameVersion").trim(),
                     userSettings == null
                         ? ""
                         : userSettings.optString("TargetLanguage", "").trim()
                 );
             } catch (Exception error) {
                 Log.w(TAG, "Could not load home version metadata", error);
-                metadata = new HomeMetadata("", "", "");
+                metadata = new HomeMetadata("", "");
             }
             HomeMetadata loaded = metadata;
             final String loadedMode = loadedInjectionMode;
@@ -652,7 +620,6 @@ public final class HomeActivity extends AppCompatActivity {
                     return;
                 }
                 gameVersion = loaded.gameVersion;
-                resourceVersion = loaded.resourceVersion;
                 targetLanguage = loaded.targetLanguage;
                 if (!injectionModeBusy) {
                     injectionMode = loadedMode;
@@ -680,34 +647,6 @@ public final class HomeActivity extends AppCompatActivity {
             this,
             appUpdateAvailable ? R.color.het_error : R.color.het_on_surface_muted
         ));
-
-        if (stylePreview && !resourceVersion.isEmpty()) {
-            resourceVersionView.setText(
-                resourceUpdateAvailable
-                    ? getString(
-                        R.string.home_resource_version_preview_update,
-                        AppUpdateChecker.normalizeVersion(resourceVersion)
-                    )
-                    : getString(
-                        R.string.home_resource_version_preview_current,
-                        AppUpdateChecker.normalizeVersion(resourceVersion)
-                    )
-            );
-            resourceVersionView.setTextColor(ContextCompat.getColor(
-                this,
-                resourceUpdateAvailable
-                    ? R.color.het_error
-                    : R.color.het_on_surface_muted
-            ));
-        } else {
-            resourceVersionView.setText(resourceVersion.isEmpty()
-                ? getString(R.string.home_resource_version_unknown)
-                : displayVersion(resourceVersion));
-            resourceVersionView.setTextColor(ContextCompat.getColor(
-                this,
-                R.color.het_on_surface_muted
-            ));
-        }
 
         gameVersionView.setText(displayVersionOrUnknown(gameVersion));
         targetLanguageView.setText(displayTargetLanguage(targetLanguage));
@@ -909,12 +848,10 @@ public final class HomeActivity extends AppCompatActivity {
 
     private static final class HomeMetadata {
         final String gameVersion;
-        final String resourceVersion;
         final String targetLanguage;
 
-        HomeMetadata(String gameVersion, String resourceVersion, String targetLanguage) {
+        HomeMetadata(String gameVersion, String targetLanguage) {
             this.gameVersion = gameVersion == null ? "" : gameVersion;
-            this.resourceVersion = resourceVersion == null ? "" : resourceVersion;
             this.targetLanguage = targetLanguage == null ? "" : targetLanguage;
         }
     }

@@ -1,25 +1,21 @@
 package com.quarty.housamoembedtrans;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.os.Bundle;
 import android.widget.Toast;
 
 import com.quarty.housamoembedtrans.bridge.HetBridgeContract;
 import com.quarty.housamoembedtrans.logging.Log;
-import com.quarty.housamoembedtrans.storage.config.RuntimeResourceUpdater;
 import com.quarty.housamoembedtrans.translation.TranslationService;
 
 import com.quarty.housamoembedtrans.ui.UiThemePreference;
 
 /** Starts private logging before providers, then applies UI preferences. */
 public final class HousamoApplication extends Application {
-    private RuntimeResourceUpdater runtimeResourceUpdater;
-
-    public RuntimeResourceUpdater getRuntimeResourceUpdater() {
-        return runtimeResourceUpdater;
-    }
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
@@ -30,8 +26,27 @@ public final class HousamoApplication extends Application {
     public void onCreate() {
         super.onCreate();
         UiThemePreference.apply(this);
-        runtimeResourceUpdater = new RuntimeResourceUpdater(this, this::startTranslationService);
-        registerActivityLifecycleCallbacks(runtimeResourceUpdater);
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            private int startedActivities;
+            private boolean changingConfiguration;
+
+            @Override public void onActivityStarted(Activity activity) {
+                boolean opening = startedActivities++ == 0 && !changingConfiguration;
+                changingConfiguration = false;
+                if (opening) startTranslationService();
+            }
+
+            @Override public void onActivityStopped(Activity activity) {
+                startedActivities--;
+                changingConfiguration = activity.isChangingConfigurations();
+            }
+
+            @Override public void onActivityCreated(Activity activity, Bundle state) { }
+            @Override public void onActivityResumed(Activity activity) { }
+            @Override public void onActivityPaused(Activity activity) { }
+            @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity activity) { }
+        });
     }
 
     /** Runs only when a HET Activity enters the foreground, never on Provider creation. */

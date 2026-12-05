@@ -13,7 +13,6 @@
     <string name="game_update_preparing">正在准备更新</string>
     <string name="game_update_saving_obb">正在保存 OBB</string>
     <string name="game_update_install">安装游戏更新</string>
-    <string name="game_update_finishing">正在完成资源配置</string>
     <string name="game_update_complete">更新完成</string>
     <string name="game_update_connect">先连接游戏</string>
     <string name="game_update_signature">当前安装包签名不同</string>
@@ -26,7 +25,6 @@
     <string name="game_update_download_step">下载并校验资源</string>
     <string name="game_update_obb_step">保存 OBB 资源</string>
     <string name="game_update_apk_step">安装游戏更新</string>
-    <string name="game_update_runtime_step">更新运行时资源</string>
     <string name="game_update_launch">启动游戏</string>
     <string name="game_update_allow">去授权</string>
     <string name="game_update_confirm">确认安装</string>
@@ -34,8 +32,6 @@
     <string name="game_update_restart_install">重新发起安装</string>
     <string name="game_update_restart_message">将关闭尚未完成的安装会话，重新打开系统安装确认。已准备的 APK 和 OBB 会复用。</string>
     <string name="game_update_retry">重试</string>
-    <string name="game_update_runtime_pending">还差最后一步</string>
-    <string name="game_update_retry_runtime">重试运行时更新</string>
     <string name="game_update_repair">检查并补齐资源</string>
     <string name="game_update_repair_current">补齐当前 OBB</string>
     <string name="game_update_cancel_download">取消下载</string>

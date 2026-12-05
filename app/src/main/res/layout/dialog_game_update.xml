@@ -23,7 +23,6 @@
             <TextView android:id="@+id/game_update_step_download" style="@style/Widget.HET.GameUpdate.Step" />
             <TextView android:id="@+id/game_update_step_obb" style="@style/Widget.HET.GameUpdate.Step" />
             <TextView android:id="@+id/game_update_step_apk" style="@style/Widget.HET.GameUpdate.Step" />
-            <TextView android:id="@+id/game_update_step_runtime" style="@style/Widget.HET.GameUpdate.Step" />
         </LinearLayout>
         <ProgressBar android:id="@+id/game_update_progress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="wrap_content"

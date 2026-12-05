@@ -5,14 +5,12 @@
 | 目录 | 用途 | 入口 | 执行影响 |
 | --- | --- | --- | --- |
 | `wiki/` | 收集角色资料、维护 CharDict | [工具说明](wiki/README.md)、[完整工作流](wiki/WORKFLOW.md) | 抓取脚本访问网络；应用脚本显式 `--write` 后修改字典 |
-| `rva/` | 从 IL2CPP 导出资料生成运行时配置 | [使用说明](rva/README.md) | 默认写配置，`--stdout` 只输出预览 |
-| `frida/` | 游戏剧情运行时诊断 | [脚本分类](frida/README.md) | 生成时只读本地 runtime；加载时向目标进程安装 Hook |
+| `frida/` | 游戏剧情运行时诊断 | [脚本分类](frida/README.md) | 生成时读取显式指定的离线配置；加载时向目标进程安装 Hook |
 
 ## 选择工具
 
 - 更新指定角色：先读 `wiki/WORKFLOW.md`，使用 prepare / apply 两阶段入口。
-- 游戏升级后更新 RVA：使用 `rva/generate_config.py`，同时独立核验 Layout。
-- 调查剧情捕获、分支或画面：从 Frida 分类表选择单一目的脚本，先用本地 runtime 生成脚本并核对目标版本和库身份。
+- 调查剧情捕获、分支或画面：从 Frida 分类表选择单一目的脚本，通过 `--runtime` 指定离线配置，生成脚本并核对目标版本和库身份。
 - 理解生产实现：阅读 [游戏层开发文档](../docs/game-layer-development.md)；探针不等于生产代码。
 
 ## 文件与产物约定

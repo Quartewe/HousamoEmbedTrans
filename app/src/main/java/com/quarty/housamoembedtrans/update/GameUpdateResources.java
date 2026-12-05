@@ -10,8 +10,6 @@ import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
 
 import com.quarty.housamoembedtrans.bridge.HetBridgeContract;
-import com.quarty.housamoembedtrans.storage.config.ConfigStore;
-import com.quarty.housamoembedtrans.storage.config.RuntimeResourceUpdater;
 import com.quarty.housamoembedtrans.translation.IGameObbPort;
 import com.quarty.housamoembedtrans.util.IoUtils;
 
@@ -171,16 +169,6 @@ final class GameUpdateResources implements AutoCloseable {
             if (order != 0) return order;
         }
         return 0;
-    }
-
-    JSONObject prepareRuntime(String version) throws Exception {
-        checkCanceled();
-        JSONObject runtime = new ConfigStore(context).loadJson(ConfigStore.RUNTIME_FILE_NAME).json;
-        if (!version.equals(runtime.optString("GameVersion"))) runtime = RuntimeResourceUpdater.fetchRuntime();
-        ConfigStore.validateRuntime(runtime);
-        if (!version.equals(runtime.getString("GameVersion"))) throw new IOException("目标游戏的运行时资源尚未发布：" + version);
-        checkCanceled();
-        return runtime;
     }
 
     File assetFile(JSONObject asset) throws Exception {
