@@ -260,7 +260,15 @@ namespace {
             std::string type = read_il2cpp_string(read_ptr(cmd_item, cmd.type));
 
             int raw_column = FindStoryTextColumn(cmd_item);
-            if (raw_column < 0 || len <= raw_column || len > 4096) {
+            if (raw_column < 0) {
+                LOGW("[WriteQuestItem] table header unavailable or missing Text for order=%d,%d,%d,%d",
+                    item.order.label_index,
+                    item.order.page_no,
+                    item.order.cmd_index,
+                    item.order.sub_index);
+                return false;
+            }
+            if (len <= raw_column || len > 4096) {
                 LOGW("[WriteQuestItem] strings array length invalid for order=%d,%d,%d,%d: length=%d",
                     item.order.label_index,
                     item.order.page_no,
