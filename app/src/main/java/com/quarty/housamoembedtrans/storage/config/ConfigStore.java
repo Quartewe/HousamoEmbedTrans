@@ -1100,6 +1100,7 @@ public final class ConfigStore {
             "UserSettings.TranslationApi"
         );
         StartupSettings.requireBoolean(translationApi, "EnableStreamingResponse", "UserSettings.TranslationApi");
+        StartupSettings.requireBoolean(translationApi, "MergeSystemPromptIntoUser", "UserSettings.TranslationApi");
         requirePositiveInt(translationApi.get("MaxTokens"), "UserSettings.TranslationApi.MaxTokens");
         String pendingMode = translationApi.getString("PendingSummaryMode");
         if (!"wait".equals(pendingMode) && !"skip".equals(pendingMode)
@@ -1238,6 +1239,9 @@ public final class ConfigStore {
             }
             if (!translationApi.has("EnableStreamingResponse")) {
                 translationApi.put("EnableStreamingResponse", true);
+            }
+            if (!translationApi.has("MergeSystemPromptIntoUser")) {
+                translationApi.put("MergeSystemPromptIntoUser", false);
             }
             // The response switch now owns both transport and staged delivery.
             translationApi.remove("EnableStreamingRepair");
@@ -1572,6 +1576,7 @@ public final class ConfigStore {
             && translationApi.has("MaxTokens")
             && translationApi.has("PendingSummaryMode")
             && translationApi.has("EnableStreamingResponse")
+            && translationApi.has("MergeSystemPromptIntoUser")
             && !translationApi.has("EnableStreamingRepair")
             && translationApi.has("RepairGradientCount")
             && translationApi.has("UseFullSceneForRepair")

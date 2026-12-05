@@ -1639,7 +1639,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 number("max-output-tokens", R.string.settings_field_max_output_tokens, R.string.settings_field_hint_max_output_tokens, new String[] {"TranslationApi", "MaxTokens"}, 1, Integer.MAX_VALUE),
                 number("context-length", R.string.settings_field_context_length, R.string.settings_field_hint_context_length, new String[] {"Api", "context_length"}, 1, 1_000_000),
                 slider("max-concurrent-requests", R.string.settings_field_api_concurrency, R.string.settings_field_hint_api_concurrency, new String[] {"Api", "max_concurrent_requests"}, 1, 8, 1, true),
-                slider("network-retry-count", R.string.settings_field_network_retry_count, R.string.settings_field_hint_network_retry_count, new String[] {"TranslationApi", "NetworkRetryCount"}, 0, 5, 1, true)
+                slider("network-retry-count", R.string.settings_field_network_retry_count, R.string.settings_field_hint_network_retry_count, new String[] {"TranslationApi", "NetworkRetryCount"}, 0, 5, 1, true),
+                bool("merge-system-prompt-into-user", R.string.settings_field_merge_system_prompt_into_user, R.string.settings_field_hint_merge_system_prompt_into_user, new String[] {"TranslationApi", "MergeSystemPromptIntoUser"})
             ));
             return fields;
         }

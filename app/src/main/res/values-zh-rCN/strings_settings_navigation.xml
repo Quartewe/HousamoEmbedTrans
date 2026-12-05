@@ -9,6 +9,8 @@
     <string name="settings_field_hint_max_output_tokens">翻译和修复可生成的最大 token 数，不是输入上下文长度。请按模型和服务商上限填写，过大可能被拒绝。</string>
     <string name="settings_field_enable_streaming_response">启用流式翻译</string>
     <string name="settings_field_hint_enable_streaming_response">开启后边接收边分块修复、回写；关闭后收到完整响应再统一修复、回写。仅影响新开始的任务，恢复中的任务保留原分块策略。</string>
+    <string name="settings_field_merge_system_prompt_into_user">将系统提示词合并到用户消息</string>
+    <string name="settings_field_hint_merge_system_prompt_into_user">兼容会丢弃或覆盖 system 消息的中转服务。开启后，翻译、修复、摘要和续写请求不再单独发送 system 字段，而是将系统提示词拼在 user 消息开头。仅影响新开始的请求。</string>
     <string name="settings_field_omit_thinking_parameters">不发送思考参数</string>
     <string name="settings_field_hint_omit_thinking_parameters">调试对照用，默认开启。翻译、修复和摘要请求不发送 reasoning_effort、thinking 预算及思考专用 beta 请求头，改用服务商默认行为，不代表关闭思考。已选思考强度和流式设置保留，仅影响新开始的任务。</string>
     <string name="settings_field_enable_api_body_logging">打印 API 请求与响应正文</string>

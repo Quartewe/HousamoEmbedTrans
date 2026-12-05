@@ -2,6 +2,7 @@ package com.quarty.housamoembedtrans.summary.request;
 import com.quarty.housamoembedtrans.provider.ProviderTokenEstimator;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.summary.policy.GroupCompressionCoordinator;
+import com.quarty.housamoembedtrans.translation.request.TranslationRequestFactory;
 
 import com.quarty.housamoembedtrans.context.model.GroupContextEntry;
 import com.quarty.housamoembedtrans.context.history.ManualDescriptionResolver;
@@ -526,15 +527,29 @@ public final class SummaryRequestAssembler {
         String summaryPrompt,
         String userContent
     ) throws Exception {
+        boolean mergeSystem = config.shouldMergeSystemPromptIntoUser();
         JSONObject providerRequest;
         if ("openai".equals(config.getProtocol())) {
-            JSONArray messages = new JSONArray()
-                .put(new JSONObject()
-                    .put("role", "system")
-                    .put("content", summaryPrompt))
-                .put(new JSONObject()
+            JSONArray messages = new JSONArray();
+            if (mergeSystem) {
+                messages.put(new JSONObject()
                     .put("role", "user")
-                    .put("content", userContent));
+                    .put(
+                        "content",
+                        TranslationRequestFactory.mergeSystemIntoUser(
+                            summaryPrompt,
+                            userContent
+                        )
+                    ));
+            } else {
+                messages
+                    .put(new JSONObject()
+                        .put("role", "system")
+                        .put("content", summaryPrompt))
+                    .put(new JSONObject()
+                        .put("role", "user")
+                        .put("content", userContent));
+            }
             providerRequest = new JSONObject()
                 .put("model", config.getModel())
                 .put("stream", false)
@@ -549,13 +564,23 @@ public final class SummaryRequestAssembler {
             JSONArray messages = new JSONArray().put(
                 new JSONObject()
                     .put("role", "user")
-                    .put("content", userContent)
+                    .put(
+                        "content",
+                        mergeSystem
+                            ? TranslationRequestFactory.mergeSystemIntoUser(
+                                summaryPrompt,
+                                userContent
+                            )
+                            : userContent
+                    )
             );
             providerRequest = new JSONObject()
                 .put("model", config.getModel())
                 .put("max_tokens", ANTHROPIC_MAX_TOKENS)
-                .put("system", summaryPrompt)
                 .put("messages", messages);
+            if (!mergeSystem) {
+                providerRequest.put("system", summaryPrompt);
+            }
             if (config.shouldSendThinkingParameters()) {
                 providerRequest.put("thinking", new JSONObject()
                     .put("type", "enabled")

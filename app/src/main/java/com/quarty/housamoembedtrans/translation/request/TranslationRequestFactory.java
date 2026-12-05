@@ -342,6 +342,8 @@ public final class TranslationRequestFactory {
                 "\n\n<internal_repair_instruction>\n"
                     + repairInstruction
                     + "\n</internal_repair_instruction>";
+        } else {
+            userContent += mainUserProtocolAnchor(includeInternalTermsPrompt);
         }
 
         String systemPrompt = config.getSystemPrompt();
@@ -353,18 +355,54 @@ public final class TranslationRequestFactory {
         return new PreparedApiRequest(config, providerRequest, userContent, historyPayload);
     }
 
+    /** Prepends instructions to user content without adding a trailing wrapper that would break repair prefix caching. */
+    public static String mergeSystemIntoUser(
+        String systemPrompt,
+        String userContent
+    ) {
+        return "<instructions>\n"
+            + systemPrompt
+            + "\n</instructions>\n\n"
+            + userContent;
+    }
+
+    private static String mainUserProtocolAnchor(
+        boolean includeInternalTermsPrompt
+    ) {
+        String eventOrder = includeInternalTermsPrompt
+            ? "summary -> terms -> translation -> complete"
+            : "summary -> translation -> complete";
+        return "\n\nFollow all instructions above strictly. "
+            + "Output raw NDJSON lines only in the order "
+            + eventOrder
+            + ". Do not wrap output in Markdown fences or a single JSON object, "
+            + "do not mirror the input scene_items schema, "
+            + "and do not translate speaker names.";
+    }
+
     public static JSONObject buildMessageBody(
         TranslationConfig config, String systemPrompt, String userContent
     ) throws Exception {
+        boolean mergeSystem = config.shouldMergeSystemPromptIntoUser();
         JSONObject providerRequest;
         if ("openai".equals(config.getProtocol())) {
-            JSONArray messages = new JSONArray()
-                .put(new JSONObject()
-                    .put("role", "system")
-                    .put("content", systemPrompt))
-                .put(new JSONObject()
+            JSONArray messages = new JSONArray();
+            if (mergeSystem) {
+                messages.put(new JSONObject()
                     .put("role", "user")
-                    .put("content", userContent));
+                    .put(
+                        "content",
+                        mergeSystemIntoUser(systemPrompt, userContent)
+                    ));
+            } else {
+                messages
+                    .put(new JSONObject()
+                        .put("role", "system")
+                        .put("content", systemPrompt))
+                    .put(new JSONObject()
+                        .put("role", "user")
+                        .put("content", userContent));
+            }
             providerRequest = new JSONObject()
                 .put("model", config.getModel())
                 .put("max_tokens", config.getMaxTokens())
@@ -380,14 +418,21 @@ public final class TranslationRequestFactory {
             JSONArray messages = new JSONArray().put(
                 new JSONObject()
                     .put("role", "user")
-                    .put("content", userContent)
+                    .put(
+                        "content",
+                        mergeSystem
+                            ? mergeSystemIntoUser(systemPrompt, userContent)
+                            : userContent
+                    )
             );
             providerRequest = new JSONObject()
                 .put("model", config.getModel())
                 .put("max_tokens", config.getMaxTokens())
                 .put("stream", config.isStreamingResponseEnabled())
-                .put("system", systemPrompt)
                 .put("messages", messages);
+            if (!mergeSystem) {
+                providerRequest.put("system", systemPrompt);
+            }
             if (config.shouldSendThinkingParameters()) {
                 providerRequest.put("thinking", new JSONObject()
                     .put("type", "enabled")

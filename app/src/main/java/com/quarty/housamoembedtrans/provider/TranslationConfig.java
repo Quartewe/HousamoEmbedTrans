@@ -18,6 +18,7 @@ public final class TranslationConfig {
     private final int networkRetryCount;
     private final int resultRepairCount;
     private final boolean streamingResponseEnabled;
+    private final boolean mergeSystemPromptIntoUser;
     private final int repairGradientCount;
     private final boolean useFullSceneForRepair;
     private final boolean dumpFailedApiResponse;
@@ -41,6 +42,7 @@ public final class TranslationConfig {
         int networkRetryCount,
         int resultRepairCount,
         boolean streamingResponseEnabled,
+        boolean mergeSystemPromptIntoUser,
         int repairGradientCount,
         boolean useFullSceneForRepair,
         boolean dumpFailedApiResponse,
@@ -63,6 +65,7 @@ public final class TranslationConfig {
         this.networkRetryCount = networkRetryCount;
         this.resultRepairCount = resultRepairCount;
         this.streamingResponseEnabled = streamingResponseEnabled;
+        this.mergeSystemPromptIntoUser = mergeSystemPromptIntoUser;
         this.repairGradientCount = repairGradientCount;
         this.useFullSceneForRepair = useFullSceneForRepair;
         this.dumpFailedApiResponse = dumpFailedApiResponse;
@@ -118,6 +121,10 @@ public final class TranslationConfig {
 
     public boolean isStreamingResponseEnabled() {
         return streamingResponseEnabled;
+    }
+
+    public boolean shouldMergeSystemPromptIntoUser() {
+        return mergeSystemPromptIntoUser;
     }
 
     public boolean shouldSendThinkingParameters() {
@@ -250,6 +257,7 @@ public final class TranslationConfig {
             networkRetryCount,
             resultRepairCount,
             api.optBoolean("EnableStreamingResponse", true),
+            api.optBoolean("MergeSystemPromptIntoUser", false),
             optionalInt(
                 api,
                 "RepairGradientCount",

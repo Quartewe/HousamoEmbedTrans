@@ -9,6 +9,8 @@
     <string name="settings_field_hint_max_output_tokens">Maximum output tokens for translation and repair, separate from input context length. Stay within the model and provider limit to avoid rejected requests.</string>
     <string name="settings_field_enable_streaming_response">Stream translations</string>
     <string name="settings_field_hint_enable_streaming_response">When enabled, repair and write back chunks as they arrive; otherwise, repair and write back the full response. Applies to newly started tasks; resumed tasks keep their original chunking policy.</string>
+    <string name="settings_field_merge_system_prompt_into_user">Merge system prompt into user message</string>
+    <string name="settings_field_hint_merge_system_prompt_into_user">Compatibility mode for relays that drop or override system messages. When enabled, translation, repair, summary and continuation requests omit the system role/field and prepend the system prompt to the user message. Applies to new requests.</string>
     <string name="settings_field_omit_thinking_parameters">Omit thinking parameters</string>
     <string name="settings_field_hint_omit_thinking_parameters">For debug comparisons; on by default. Omits reasoning_effort, thinking budgets and the thinking beta header from translation, repair and summary requests. Provider defaults apply; thinking may still be enabled. Keeps your selected strength and streaming mode. Applies to newly started tasks.</string>
     <string name="settings_field_enable_api_body_logging">Log API request and response bodies</string>
