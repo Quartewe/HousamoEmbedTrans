@@ -545,6 +545,8 @@ void ResumeCapture();
 bool IsAcReady();
 
 // 解析类
+// Resolve Text from this command's table header; -1 means unreadable or missing.
+int FindStoryTextColumn(void* command);
 int RelatedNum(const std::string& name, const std::unordered_set<std::string>& related_characters);
 bool FindAliasItem(
     const std::string& canonical,

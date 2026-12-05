@@ -391,11 +391,10 @@ static void CompleteStage(SceneStage& stage,void* data_manager) {
     }
 }
 
-// A missing language column is a successful empty read. An unreadable header
-// is a parse failure, never a reason to assume there is no official text.
-static bool ReadNamedRowStringColumn(
-    void* command, const char* column_name, std::string* text) {
-    text->clear();
+// Resolve only against this command's table. A readable header may omit an
+// optional column; callers requiring Text must also check the returned index.
+static bool FindStoryColumn(void* command, const char* column_name, int* column) {
+    *column = -1;
     int header_index = -1;
     void* strings = ReadStoryTableHeader(command, &header_index);
     if (!valid_ptr(strings)) return false;
@@ -406,10 +405,20 @@ static bool ReadNamedRowStringColumn(
         std::string name = read_il2cpp_string(
             read_ptr(strings, array.first_element + index * array.pointer_size));
         if (name == column_name) {
-            *text = ReadRowStringColumn(command, index);
-            return true;
+            *column = index;
+            break;
         }
     }
+    return true;
+}
+
+// Missing language/Arg2 columns are empty reads. An unreadable header fails.
+static bool ReadNamedRowStringColumn(
+    void* command, const char* column_name, std::string* text) {
+    text->clear();
+    int column = -1;
+    if (!FindStoryColumn(command, column_name, &column)) return false;
+    *text = ReadRowStringColumn(command, column);
     return true;
 }
 
@@ -423,8 +432,8 @@ static void LogStoryTableHeader(void* command, const std::string& scene) {
              scene.c_str(), header_index, count);
         return;
     }
-    LOGI("[ScenarioCatcher] table_header scene=%s headerRow=%d count=%d configured Raw=%d language_columns=by_name",
-         scene.c_str(), header_index, count, g_runtime_config.layout.text_columns.raw);
+    LOGI("[ScenarioCatcher] table_header scene=%s headerRow=%d count=%d Text=%d language_columns=by_name",
+         scene.c_str(), header_index, count, FindStoryTextColumn(command));
     for (int index = 0; index < count; ++index) {
         std::string name = read_il2cpp_string(
             read_ptr(strings, array.first_element + index * array.pointer_size));
@@ -1751,7 +1760,7 @@ private:
                         void* command = ListElement(commands, i);
                         if (!valid_ptr(command)) continue;
                         if (read_il2cpp_string(read_ptr(command, layout.adv_command.type)) == "Text"
-                            && !ReadRowStringColumn(command, layout.text_columns.raw).empty()) {
+                            && !ReadRowStringColumn(command, FindStoryTextColumn(command)).empty()) {
                             header_logged_ = true;
                             LogStoryTableHeader(command, scenario_.result.scene);
                             break;
@@ -1921,6 +1930,7 @@ private:
 
     TextStatus ReadTranslatableText(
         void* cmd_item,
+        int raw_column,
         PageParseResult& result,
         OrderKey order,
         int& protect_index,
@@ -1928,7 +1938,6 @@ private:
         TextItem& item,
         void* page_data
         ) {
-        const auto& columns = g_runtime_config.layout.text_columns;
         const char* target_column = nullptr;
 
         if (g_runtime_config.target_lang == "en") {
@@ -1971,7 +1980,7 @@ private:
             }
             if (collect_original_ || raw_text.empty()) {
                 void* column_array = nullptr;
-                japanese = ReadRowStringColumn(cmd_item, columns.raw, &column_array);
+                japanese = ReadRowStringColumn(cmd_item, raw_column, &column_array);
                 if (raw_text.empty()) {
                     raw_text = japanese;
                     language = 4;
@@ -1984,7 +1993,7 @@ private:
             if (!raw_text.empty()) language_mask_ |= language;
         } else {
             void* column_array = nullptr;
-            raw_text = ReadRowStringColumn(cmd_item, columns.raw, &column_array);
+            raw_text = ReadRowStringColumn(cmd_item, raw_column, &column_array);
             if (originals_) originals_->Restore(column_array, raw_text);
         }
         // Pair each Text/Selection source with its own target. PageRec counts its
@@ -1999,7 +2008,9 @@ private:
         }
 
         // 读当前显示角色
-        for (const AcHit& ac_hit : AcScan(ReadRowStringColumn(cmd_item, 1))) {
+        std::string actor;
+        if (!ReadNamedRowStringColumn(cmd_item, "Arg1", &actor)) return TextStatus::header_unavailable;
+        for (const AcHit& ac_hit : AcScan(actor)) {
             if (ac_hit.kind == MatchKind::character) {
                 AddItemScore(result.show_character, ac_hit.canonical, ac_hit.score);
             } else if (ac_hit.kind == MatchKind::term) {
@@ -2089,7 +2100,6 @@ private:
         std::string current_speaker;
         ChoiceBlock pending_choice;
 
-        std::map<std::string,int> columns;
         std::vector<void*> state_rows;
         std::unordered_map<void*,std::vector<OrderKey>> row_text;
 
@@ -2100,6 +2110,21 @@ private:
             }
 
             std::string type = read_il2cpp_string(read_ptr(cmd_item, cmd.type));
+            // Validate each table, including pages containing only control flow.
+            // The index belongs only to this command, never to its page/label.
+            const int raw_column = FindStoryTextColumn(cmd_item);
+            if (raw_column < 0) {
+                LOGW("[ScenarioCatcher] scene=%s table header unavailable or missing Text: label=%s page=%d command=%d",
+                     scenario_.result.scene.c_str(), job.label.c_str(), page_no, i);
+                return result;
+            }
+            std::string jump_condition;
+            if ((type == "Jump" || type == "JumpRandom" || type == "JumpSubroutine")
+                && !ReadNamedRowStringColumn(cmd_item, "Arg2", &jump_condition)) {
+                LOGW("[ScenarioCatcher] scene=%s cannot read Arg2 table header: label=%s page=%d command=%d",
+                     scenario_.result.scene.c_str(), job.label.c_str(), page_no, i);
+                return result;
+            }
             if (collect_flow_) {
                 // Control flow belongs to the command even when its localized text is empty.
                 using Kind = PageParseResult::TransferKind;
@@ -2111,7 +2136,7 @@ private:
                         transfers.push_back({order, {}, Kind::choice});
                     transfers.back().targets.push_back(ReadSelectionJumpLabel(cmd_item));
                 } else if (type == "Jump") {
-                    bool conditional = !ReadRowStringColumn(cmd_item, layout.adv_command_jump.condition_column).empty();
+                    bool conditional = !jump_condition.empty();
                     transfers.push_back({order, {ReadJumpLabel(cmd_item)}, conditional ? Kind::conditionalJump : Kind::jump});
                 } else if (type == "If") {
                     transfers.push_back({order, {}, Kind::beginIf});
@@ -2129,7 +2154,7 @@ private:
             }
             void* row=read_ptr(cmd_item,cmd.row_data);
             if (row && (type=="Character" || type=="CharacterOff" || type=="Bg" || type=="BgOff")) {
-                if(columns.empty()) columns=StageColumns(cmd_item);
+                const auto columns=StageColumns(cmd_item);
                 StageState state{{result.label_index,page_no,i,0},{},type,{}};
                 for(const auto& col:columns) state.parameters.emplace(col.first,ReadRowStringColumn(cmd_item,col.second));
                 if(type!="Character" || !state.parameters["Arg1"].empty()) {
@@ -2157,7 +2182,7 @@ private:
                 TextItem item;
                 OrderKey order = {result.label_index, page_no, i, 0};
 
-                TextStatus status = ReadTranslatableText(cmd_item, result, order, protect_index, current_speaker, item, page_data);
+                TextStatus status = ReadTranslatableText(cmd_item, raw_column, result, order, protect_index, current_speaker, item, page_data);
                 if (status == TextStatus::header_unavailable) {
                     return result;
                 }
@@ -2179,7 +2204,7 @@ private:
                 TextItem option;
                 OrderKey order = {result.label_index, page_no, i, static_cast<int>(ChoiceOptionCount(pending_choice))};
 
-                TextStatus status = ReadTranslatableText(cmd_item, result, order, protect_index, current_speaker, option, page_data);
+                TextStatus status = ReadTranslatableText(cmd_item, raw_column, result, order, protect_index, current_speaker, option, page_data);
                 if (status == TextStatus::header_unavailable) {
                     return result;
                 }
@@ -2224,7 +2249,7 @@ private:
                     jump.order = {result.label_index, page_no, i, 0};
                     jump.command_type = type;
                     jump.target_label = target;
-                    jump.condition = ReadRowStringColumn(cmd_item, g_runtime_config.layout.adv_command_jump.condition_column);
+                    jump.condition = jump_condition;
 
                     if (jump.command_type == "Jump" && !jump.condition.empty()) {
                         IfBlock if_block;
@@ -2295,6 +2320,11 @@ static ScenarioParseOutput ParseScenarioToResult(const RuntimeScenario& scenario
 }
 
 } // namespace
+
+int FindStoryTextColumn(void* command) {
+    int column = -1;
+    return FindStoryColumn(command, "Text", &column) ? column : -1;
+}
 
 bool ParsePageRecScene(void* scenario_data, void* data_manager, const std::string& entry_label,
                       Scene* scene, std::vector<std::string>* labels,

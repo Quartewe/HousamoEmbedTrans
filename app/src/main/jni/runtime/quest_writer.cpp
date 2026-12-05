@@ -195,7 +195,6 @@ namespace {
         auto originals = GetContinuationOriginalRows(target_set.scenario_data_ptr);
         const auto& layout = g_runtime_config.layout;
         const auto& page = layout.adv_scenario_page_data;
-        const auto& columns = layout.text_columns;
         const auto& cmd = layout.adv_command;
         const auto& list = layout.il2cpp_list;
         const auto& row = layout.string_grid_row;
@@ -254,13 +253,21 @@ namespace {
                 return false;
             }
 
+            const int raw_column = FindStoryTextColumn(cmd_item);
+            if (raw_column < 0) {
+                LOGW("[WriteQuestItem] table header unavailable or missing Text for scene_name=%s order=%d,%d,%d,%d",
+                     block.scene_name.c_str(), item.order.label_index, item.order.page_no,
+                     item.order.cmd_index, item.order.sub_index);
+                return false;
+            }
+
             void* row_data = read_ptr(cmd_item, cmd.row_data);
             void* strings = read_ptr(row_data, row.strings);
             int len = read_int(strings, array.length);
 
             std::string type = read_il2cpp_string(read_ptr(cmd_item, cmd.type));
 
-            if (len <= columns.raw || len > 4096) {
+            if (len <= raw_column || len > 4096) {
                 LOGW("[WriteQuestItem] strings array length invalid for order=%d,%d,%d,%d: length=%d",
                     item.order.label_index,
                     item.order.page_no,
@@ -270,7 +277,7 @@ namespace {
                 return false;
             }
 
-            auto** raw_slot = reinterpret_cast<void**>(static_cast<std::uint8_t*>(strings) + array.first_element + columns.raw * array.pointer_size);
+            auto** raw_slot = reinterpret_cast<void**>(static_cast<std::uint8_t*>(strings) + array.first_element + raw_column * array.pointer_size);
             std::string text = item.replacement_text;
             if (originals) {
                 originals->BeforeWrite(strings, *raw_slot);
