@@ -178,8 +178,11 @@ struct Builder {
                 Fail("method reference return ABI changed: " + label); return nullptr;
             }
         }
-        if (!ReadMetadata(reinterpret_cast<uintptr_t>(found) + pointer_offset, &address, sizeof(address))
-            || !address || !image.Executable(address) || (address & 3)) {
+        std::string read_error;
+        if (!ReadMetadata(reinterpret_cast<uintptr_t>(found) + pointer_offset, &address, sizeof(address), read_error)) {
+            Fail("method entry read failed: " + label + "; " + read_error); return nullptr;
+        }
+        if (!address || !image.Executable(address) || (address & 3)) {
             Fail("invalid executable method entry: " + label); return nullptr;
         }
         auto inserted = entries.emplace(address, found);

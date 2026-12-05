@@ -1,28 +1,39 @@
 #include "runtime/runtime_abi.hpp"
 #include <array>
+#include <cerrno>
 #include <cstring>
-#include <fcntl.h>
 #include <map>
 #include <set>
 #include <sstream>
+#include <sys/uio.h>
 #include <unistd.h>
 
 namespace het::runtime {
-bool ReadMetadata(uintptr_t address, void* out, size_t length) {
+bool ReadMetadata(uintptr_t address, void* out, size_t length, std::string& error) {
     // Read only the individual words identified by the runtime's own access
     // path. A short/unmapped read is a startup error, never a guessed layout.
-    const int fd = open("/proc/self/mem", O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return false;
-    // /proc/self/mem takes an untagged file offset, unlike ARM64 pointer
-    // dereferences. Keep the original tagged pointer for identity comparisons.
+    // The kernel read uses an untagged address. Keep the original tagged
+    // metadata pointers and copied values for identity comparisons.
 #if defined(__aarch64__)
     const uintptr_t read_address = address & UINT64_C(0x00ffffffffffffff);
 #else
     const uintptr_t read_address = address;
 #endif
-    const auto count = pread64(fd, out, length, static_cast<off64_t>(read_address));
-    close(fd);
-    return count == static_cast<ssize_t>(length);
+    const iovec local{out, length};
+    const iovec remote{reinterpret_cast<void*>(read_address), length};
+    const ssize_t count = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+    const int read_errno = count < 0 ? errno : 0;
+    if (count >= 0 && static_cast<size_t>(count) == length) return true;
+    if (error.empty()) {
+        std::ostringstream message;
+        message << "process_vm_readv(self) address=0x" << std::hex << address
+                << " read_address=0x" << read_address << std::dec
+                << " requested=" << length << " returned=" << count;
+        if (count < 0) message << " errno=" << read_errno << " (" << std::strerror(read_errno) << ")";
+        else message << " (short read)";
+        error = message.str();
+    }
+    return false;
 }
 namespace {
 int64_t Signed(uint64_t value, unsigned bits) {
@@ -258,8 +269,10 @@ struct VirtualProof {
             return code.Fail("virtual lookup reads an unproved metadata source", pc);
         const uintptr_t address = base.kind == Kind::Method ? method : klass;
         uint64_t value = 0;
-        if (offset > UINTPTR_MAX - address || !ReadMetadata(address + offset, &value, width))
-            return code.Fail("metadata word unreadable", pc);
+        if (offset > UINTPTR_MAX - address) return code.Fail("metadata address overflow", pc);
+        std::string read_error;
+        if (!ReadMetadata(address + offset, &value, width, read_error))
+            return code.Fail(("metadata word unreadable: " + read_error).c_str(), pc);
         out = Number(value);
         if (base.kind == Kind::Method && width == sizeof(void*) && value == klass)
             out.kind = Kind::DeclaringClass;
@@ -443,9 +456,11 @@ bool ResolveSaveVtableOffsets(const LoadedImage& image, uintptr_t virtual_method
         || result.bits < sizeof(void*) || result.bits > UINT32_MAX || result.bits % sizeof(void*))
         return code.Fail("virtual lookup did not return the indexed MethodInfo pair", virtual_method);
     uintptr_t actual_method = 0, actual_entry = 0;
-    if (!ReadMetadata(proof.klass + result.bits, &actual_method, sizeof(actual_method))
-        || !ReadMetadata(proof.klass + result.bits - sizeof(void*), &actual_entry, sizeof(actual_entry))
-        || actual_method != proof.method || actual_entry != entry || !image.Executable(actual_entry))
+    std::string read_error;
+    if (!ReadMetadata(proof.klass + result.bits, &actual_method, sizeof(actual_method), read_error)
+        || !ReadMetadata(proof.klass + result.bits - sizeof(void*), &actual_entry, sizeof(actual_entry), read_error))
+        return code.Fail(("SavePage virtual pair read failed: " + read_error).c_str(), virtual_method);
+    if (actual_method != proof.method || actual_entry != entry || !image.Executable(actual_entry))
         return code.Fail("SavePage virtual pair differs from exact metadata method/entry", virtual_method);
     info_offset = static_cast<uint32_t>(result.bits);
     pointer_offset = info_offset - sizeof(void*);

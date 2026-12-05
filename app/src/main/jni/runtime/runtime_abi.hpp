@@ -7,5 +7,5 @@ bool ResolveSaveVtableOffsets(const LoadedImage& image, uintptr_t get_virtual_me
                              uintptr_t get_object_class, const void* method, void* declaring_class,
                              uintptr_t entry, uint32_t& pointer_offset, uint32_t& info_offset,
                              std::string& error);
-bool ReadMetadata(uintptr_t address, void* out, size_t length);
+bool ReadMetadata(uintptr_t address, void* out, size_t length, std::string& error);
 } // namespace het::runtime
