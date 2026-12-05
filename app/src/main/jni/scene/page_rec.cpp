@@ -163,7 +163,7 @@ void ClearPageRecOnPause() {
 bool CommandExamine(void* page_data, const std::string&) {
     const auto epoch = capture_pause_epoch.load(std::memory_order_acquire);
     if (!g_runtime_config.enable_page_rec_debug || !IsCurrent(epoch) || !valid_ptr(page_data)) return false;
-    const auto& layout = g_runtime_config.layout;
+    const auto& layout = het::runtime::Snapshot().layout;
     void* label_data = read_ptr(page_data, layout.adv_scenario_page_data.scenario_label_data);
     if (!valid_ptr(label_data)) return false;
     std::string label = read_il2cpp_string(read_ptr(label_data, layout.scenario_label_data.scenario_label));
@@ -200,7 +200,7 @@ void ExportPageRecScenarios(
     auto capture = [&](void* data, const std::string& entry) {
         if (!valid_ptr(data) || !IsCurrent(epoch) || IsContinuationScenario(data)) return;
         const std::string name = read_il2cpp_string(
-            read_ptr(data, g_runtime_config.layout.adv_scenario_data.name));
+            read_ptr(data, het::runtime::Snapshot().layout.adv_scenario_data.name));
         if (!het::translation::scene_identity::IsValid(name)) return;
         // A failed bucket can contain hundreds of initialized labels. Retry
         // once on the next lookup, not once per label in the same sweep.

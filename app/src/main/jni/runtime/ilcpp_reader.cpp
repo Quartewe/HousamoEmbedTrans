@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <string>
+#include <limits>
 
 bool valid_ptr(void* ptr) {return ptr != nullptr && reinterpret_cast<uintptr_t>(ptr) > 0x100000; }
 
@@ -61,16 +62,16 @@ std::string read_il2cpp_string(void* strptr) {
         return "";
     }
 
-    const auto& il2cppstring = g_runtime_config.layout.il2cpp_string;
+    const auto& snapshot = het::runtime::Snapshot();
+    int length = snapshot.string_length(strptr);
+    if (length <= 0 || length > 8192) return "";
+    return utf16to8(reinterpret_cast<const uint16_t*>(snapshot.string_chars(strptr)),
+                    static_cast<size_t>(length));
+}
 
-    int length = *(int*)((uint8_t*)strptr + il2cppstring.length);
-    if (length <= 0 || length > 8192) {
-        return "";
-    }
-
-    auto chars = reinterpret_cast<const uint16_t*>(
-    reinterpret_cast<uint8_t*>(strptr) + il2cppstring.chars
-    );
-
-    return utf16to8(chars, static_cast<size_t>(length));
+int read_array_length(void* array) {
+    if (!valid_ptr(array)) return -1;
+    const auto length = het::runtime::Snapshot().array_length(array);
+    return length <= static_cast<uint32_t>(std::numeric_limits<int>::max())
+        ? static_cast<int>(length) : -1;
 }

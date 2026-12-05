@@ -17,7 +17,6 @@ using Json = rapidjson::Value;
 using Document = rapidjson::Document;
 using Alloc = Document::AllocatorType;
 namespace {
-std::atomic<bool> installed{false};
 struct Source {
     std::string scene, hash, capturedHash;
     std::unordered_map<void*, std::vector<OrderKey>> pages;
@@ -395,18 +394,22 @@ void StageExecuted(void* command, void* engine) {
         route.push_back({currentSource->scene, {}, {}, key, true});
 }
 void Character(void* cmd, void* engine, const void* m) {
+    if (!runtime::BusinessEnabled()) return originalCharacter(cmd, engine, m);
     originalCharacter(cmd, engine, m);
     StageExecuted(cmd, engine);
 }
 void CharacterOff(void* cmd, void* engine, const void* m) {
+    if (!runtime::BusinessEnabled()) return originalOff(cmd, engine, m);
     originalOff(cmd, engine, m);
     StageExecuted(cmd, engine);
 }
 void Background(void* cmd, void* engine, const void* m) {
+    if (!runtime::BusinessEnabled()) return originalBg(cmd, engine, m);
     originalBg(cmd, engine, m);
     StageExecuted(cmd, engine);
 }
 void BackgroundOff(void* cmd, void* engine, const void* m) {
+    if (!runtime::BusinessEnabled()) return originalBgOff(cmd, engine, m);
     originalBgOff(cmd, engine, m);
     StageExecuted(cmd, engine);
 }
@@ -419,6 +422,7 @@ bool HasGeneratedLabel(const std::string& label) {
     return false;
 }
 bool LoadEnd(void* command, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalLoadEnd(command, method);
     bool loaded = originalLoadEnd(command, method);
     if (!invokingGeneratedPage)
         return loaded;
@@ -434,6 +438,7 @@ bool LoadEnd(void* command, const void* method) {
     return loaded;
 }
 bool MovePage(void* routine, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalMovePage(routine, method);
     if (invokingGeneratedPage == routine || sheets.empty())
         return originalMovePage(routine, method);
     void* page = nullptr;
@@ -459,6 +464,7 @@ bool MovePage(void* routine, const void* method) {
     return *static_cast<bool*>(api.object_unbox(result));
 }
 void Tap(void* ui, void* item, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalTap(ui, item, method);
     // In build 1380 OnTap calls Select(data), then Close() even if Select was consumed.
     if (IsRestoringChoice(api.Get(ui, "get_Engine"))) return;
     if (button.Get() && HandleSelection(api.Get(item, "get_Data"))) return;
@@ -466,8 +472,9 @@ void Tap(void* ui, void* item, const void* method) {
 }
 
 void Show(void* manager, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalShow(manager, method);
     void* list = api.Get(manager, "get_Selections");
-    if (installed && Enabled() && currentPage.Get() && currentEngine.Get() == api.Get(manager, "get_Engine")) {
+    if (runtime::BusinessEnabled() && Enabled() && currentPage.Get() && currentEngine.Get() == api.Get(manager, "get_Engine")) {
         int count = api.Int(list, "get_Count", 0);
         auto sprites = api.Get(manager, "get_SpriteSelections");
         int spriteCount = api.Int(sprites, "get_Count", 0);
@@ -547,7 +554,8 @@ void Show(void* manager, const void* method) {
     originalShow(manager, method);
 }
 void Text(void* page, void* cmd, const void* method) {
-    if (installed && currentEngine.Get() == api.Get(page, "get_Engine") &&
+    if (!runtime::BusinessEnabled()) return originalText(page, cmd, method);
+    if (runtime::BusinessEnabled() && currentEngine.Get() == api.Get(page, "get_Engine") &&
         currentPage.Get() == api.Get(page, "get_CurrentData")) {
         if (currentSheet) {
             auto it = currentSheet->steps.find(currentLabel);
@@ -579,18 +587,20 @@ void Text(void* page, void* cmd, const void* method) {
     originalText(page, cmd, method);
 }
 void AddRead(void* self, void* label, int page, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalRead(self, label, page, method);
     if (!sheets.empty() && HasGeneratedLabel(api.Text(label)))
         return;
     originalRead(self, label, page, method);
 }
 void AddHistory(void* self, void* selection, const void* method) {
+    if (!runtime::BusinessEnabled()) return originalHistory(self, selection, method);
     if (selection != runningSelection.Get() && !currentSheet)
         originalHistory(self, selection, method);
 }
 } // namespace
 
 void Publish(void* scenario, const ScenarioParseResult& parsed, const QuestPtrSet& targets) {
-    if (!installed || !scenario || targets.empty())
+    if (!runtime::BusinessEnabled() || !scenario || targets.empty())
         return;
     auto live = GetLive(scenario);
     if (!live) return;
@@ -633,53 +643,45 @@ void Publish(void* scenario, const ScenarioParseResult& parsed, const QuestPtrSe
     live->published = std::move(s);
 }
 bool IsTemporary(void* scenario) {
-    if (!installed || !scenario)
+    if (!runtime::BusinessEnabled() || !scenario)
         return false;
     std::lock_guard<std::mutex> lock(sheetsMutex);
     return temporary.count(scenario) != 0;
 }
-bool CaptureEnabled() { return installed && Enabled(); }
+bool CaptureEnabled() { return runtime::BusinessEnabled() && Enabled(); }
 bool IsPlaying() { return currentSheet != nullptr || enteringSheet; }
-bool Install(uintptr_t base, const ContinuationRvas& rva) {
-    // The choice tracker matched the loaded ELF build ID before calling here.
-    if (!api.array_new || !api.gc_wbarrier_set_field || !api.string_new_len ||
-        !api.gchandle_new_weakref)
+bool Install(runtime::HookBatch& batch, std::string& error) {
+    const auto& address = runtime::Snapshot().choice_back.continuation;
+    if (!api.array_new || !api.gc_wbarrier_set_field || !api.string_new_len || !api.gchandle_new_weakref) {
+        error = "Continuation: required IL2CPP array/string/GC exports unavailable";
         return false;
+    }
     struct Hook {
-        uintptr_t rva;
+        const char* name;
+        uintptr_t address;
         void* replacement;
         void** original;
-        void* stub;
     };
     Hook hooks[] = {
-        {rva.show, reinterpret_cast<void*>(Show), reinterpret_cast<void**>(&originalShow), nullptr},
-        {rva.tap, reinterpret_cast<void*>(Tap), reinterpret_cast<void**>(&originalTap), nullptr},
-        {rva.text, reinterpret_cast<void*>(Text), reinterpret_cast<void**>(&originalText), nullptr},
-        {rva.add_read, reinterpret_cast<void*>(AddRead), reinterpret_cast<void**>(&originalRead), nullptr},
-        {rva.add_history, reinterpret_cast<void*>(AddHistory), reinterpret_cast<void**>(&originalHistory), nullptr},
-        {rva.character, reinterpret_cast<void*>(Character), reinterpret_cast<void**>(&originalCharacter),
-         nullptr},
-        {rva.character_off, reinterpret_cast<void*>(CharacterOff), reinterpret_cast<void**>(&originalOff), nullptr},
-        {rva.background, reinterpret_cast<void*>(Background), reinterpret_cast<void**>(&originalBg), nullptr},
-        {rva.background_off, reinterpret_cast<void*>(BackgroundOff), reinterpret_cast<void**>(&originalBgOff),
-         nullptr},
-        {rva.load_end, reinterpret_cast<void*>(LoadEnd), reinterpret_cast<void**>(&originalLoadEnd), nullptr},
-        {rva.move_page, reinterpret_cast<void*>(MovePage), reinterpret_cast<void**>(&originalMovePage), nullptr}};
-    for (auto& hook : hooks) {
-        hook.stub = shadowhook_hook_func_addr(reinterpret_cast<void*>(base + hook.rva), hook.replacement,
-                                              hook.original);
-        if (!hook.stub) {
-            for (auto& item : hooks)
-                if (item.stub)
-                    shadowhook_unhook(item.stub);
-            return false;
-        }
+        {"Continuation.show", address.show, reinterpret_cast<void*>(Show), reinterpret_cast<void**>(&originalShow)},
+        {"Continuation.tap", address.tap, reinterpret_cast<void*>(Tap), reinterpret_cast<void**>(&originalTap)},
+        {"Continuation.text", address.text, reinterpret_cast<void*>(Text), reinterpret_cast<void**>(&originalText)},
+        {"Continuation.add_read", address.add_read, reinterpret_cast<void*>(AddRead), reinterpret_cast<void**>(&originalRead)},
+        {"Continuation.add_history", address.add_history, reinterpret_cast<void*>(AddHistory), reinterpret_cast<void**>(&originalHistory)},
+        {"Continuation.character", address.character, reinterpret_cast<void*>(Character), reinterpret_cast<void**>(&originalCharacter)},
+        {"Continuation.character_off", address.character_off, reinterpret_cast<void*>(CharacterOff), reinterpret_cast<void**>(&originalOff)},
+        {"Continuation.background", address.background, reinterpret_cast<void*>(Background), reinterpret_cast<void**>(&originalBg)},
+        {"Continuation.background_off", address.background_off, reinterpret_cast<void*>(BackgroundOff), reinterpret_cast<void**>(&originalBgOff)},
+        {"Continuation.load_end", address.load_end, reinterpret_cast<void*>(LoadEnd), reinterpret_cast<void**>(&originalLoadEnd)},
+        {"Continuation.move_page", address.move_page, reinterpret_cast<void*>(MovePage), reinterpret_cast<void**>(&originalMovePage)}};
+    for (const auto& hook : hooks) {
+        if (!batch.Add(hook.name, hook.address, hook.replacement, hook.original, error)) return false;
     }
-    installed = true;
     return true;
 }
+
 void LeaveChoice() {
-    if (!installed)
+    if (!runtime::BusinessEnabled())
         return;
     bool notify = false;
     {
@@ -696,7 +698,7 @@ void LeaveChoice() {
         Notify("closeContinuationInput");
 }
 void EndSession() {
-    if (!installed)
+    if (!runtime::BusinessEnabled())
         return;
     LeaveChoice();
     route.clear();
@@ -716,7 +718,7 @@ void EndSession() {
     sheets.clear();
 }
 void BeginPage(void* engine, void* page) {
-    if (!installed)
+    if (!runtime::BusinessEnabled())
         return;
     LeaveChoice();
     currentPage = Root(page);
@@ -728,7 +730,7 @@ void BeginPage(void* engine, void* page) {
     enteringSheet = false;
 }
 void AtChoice(void* engine, void* page) {
-    if (!installed || !button.Get() || engine != currentEngine.Get() || page != currentPage.Get() ||
+    if (!runtime::BusinessEnabled() || !button.Get() || engine != currentEngine.Get() || page != currentPage.Get() ||
         node.scene.empty() || node.merge.empty())
         return;
     if (node.record.empty()) node.lineageStart=route.size();
@@ -742,7 +744,7 @@ void AtChoice(void* engine, void* page) {
     Notify("prepareContinuation", &json);
 }
 bool HandleSelection(void* selection) {
-    if (!installed || selection != button.Get() || !selection)
+    if (!runtime::BusinessEnabled() || selection != button.Get() || !selection)
         return false;
     bool valid;
     {
@@ -761,7 +763,7 @@ bool HandleSelection(void* selection) {
     return true;
 }
 void Selected(void* selection) {
-    if (!installed)
+    if (!runtime::BusinessEnabled())
         return;
     if (currentSheet) {
         auto it = currentSheet->steps.find(currentLabel);

@@ -9,7 +9,6 @@ std::chrono::steady_clock::time_point nextSearch{};
 bool reportedMissingFont = false;
 using SetFont = void (*)(void*, void*, const void*);
 SetFont rawSetFont = nullptr;
-void* fontHook = nullptr;
 std::vector<std::uint32_t> textTargets;
 
 void* TargetFont() {
@@ -19,6 +18,7 @@ void* TargetFont() {
 }
 
 void HookSetFont(void* text, void* font, const void* method) {
+    if (!het::runtime::BusinessEnabled()) return rawSetFont(text, font, method);
     for (auto it = textTargets.begin(); it != textTargets.end();) {
         void* target = api.gchandle_get_target(*it);
         if (!target) {
@@ -40,19 +40,6 @@ void HookSetFont(void* text, void* font, const void* method) {
 }
 
 bool RegisterText(void* text) {
-    if (!api.gchandle_new_weakref) return false;
-    if (!fontHook) {
-        const void* setter = api.Method(api.Class("UnityEngine.UI", "Text"), "set_font", 1);
-        if (!setter) return false;
-        // MethodInfo starts with methodPointer in this supported IL2CPP build.
-        void* address = *static_cast<void* const*>(setter);
-        fontHook = shadowhook_hook_func_addr(address, reinterpret_cast<void*>(HookSetFont),
-                                            reinterpret_cast<void**>(&rawSetFont));
-        if (!fontHook) {
-            LOGW("[LahFont] Text.set_font hook failed: %d", shadowhook_get_errno());
-            return false;
-        }
-    }
     for (auto handle : textTargets) {
         if (api.gchandle_get_target(handle) == text) return true;
     }
@@ -76,8 +63,8 @@ void FindChineseFonts() {
     void* findArgs[] = {type.Get()};
     Root fonts(find ? api.runtime_invoke(find, nullptr, findArgs, &exception) : nullptr);
     if (exception || !fonts.Get()) return;
-    const auto& layout = g_runtime_config.layout.il2cpp_array;
-    const int count = read_int(fonts.Get(), layout.length);
+    const auto& layout = het::runtime::Snapshot().layout.il2cpp_array;
+    const int count = read_array_length(fonts.Get());
     for (int i = 0; i < count; ++i) {
         void* font = read_ptr(fonts.Get(), layout.first_element + i * layout.pointer_size);
         const std::string name = api.Text(api.Get(font, "get_name"));
@@ -111,8 +98,13 @@ void Apply(void* text) {
 }
 } // namespace
 
+bool InstallLahFontHook(het::runtime::HookBatch& batch, std::string& error) {
+    return batch.Add("LahFont.Text.set_font", het::runtime::Snapshot().methods.ui_text_set_font,
+                     reinterpret_cast<void*>(HookSetFont), reinterpret_cast<void**>(&rawSetFont), error);
+}
+
 void ApplyLahMessageFont(void* window) {
-    if (!window || !api.Init()) return;
+    if (!het::runtime::BusinessEnabled() || !window) return;
     void* ui = api.Get(window, "get_MessageWindow");
     void* text = api.Get(ui, "get_Text");
     if (!text) {
@@ -128,7 +120,7 @@ void ApplyLahMessageFont(void* window) {
 }
 
 void ApplyLahSelectionFont(void* selection) {
-    if (!selection || !api.Init()) return;
+    if (!het::runtime::BusinessEnabled() || !selection) return;
     void* text = nullptr;
     api.Read(selection, "text", text);
     Apply(text);

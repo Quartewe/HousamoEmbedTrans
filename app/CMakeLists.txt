@@ -14,6 +14,11 @@ add_library(housamo_trans SHARED
     src/main/jni/runtime/ilcpp_reader.cpp
     src/main/jni/runtime/quest_writer.cpp
     src/main/jni/runtime/choice_back.cpp
+    src/main/jni/runtime/save_page_caller_scanner.cpp
+    src/main/jni/runtime/runtime_snapshot.cpp
+    src/main/jni/runtime/runtime_abi.cpp
+    src/main/jni/runtime/runtime_startup.cpp
+    src/main/jni/runtime/hook_batch.cpp
     src/main/jni/runtime/story_controls.cpp
     src/main/jni/runtime/continuation_player.cpp
     src/main/jni/runtime/continuation_sheet.cpp
@@ -61,6 +66,11 @@ target_compile_options(housamo_trans PRIVATE
     -fdata-sections
     -ffunction-sections
 )
+
+# HookAddScenario owns pinned handles across the original managed call.
+# Source options follow target options, so this unit retains unwind cleanup.
+set_property(SOURCE src/main/jni/runtime/lah_page_rec.cpp
+    APPEND PROPERTY COMPILE_OPTIONS -fexceptions)
 
 # Strip unused symbols
 target_link_options(housamo_trans PRIVATE

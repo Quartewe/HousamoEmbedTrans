@@ -11,7 +11,6 @@ import com.quarty.housamoembedtrans.scene.sync.GameSceneMirrorSource;
 import com.quarty.housamoembedtrans.scene.sync.SceneMirrorExportCoordinator;
 import com.quarty.housamoembedtrans.scene.sync.SceneSyncStartupSnapshot;
 import com.quarty.housamoembedtrans.storage.config.StartupSettings;
-import com.quarty.housamoembedtrans.storage.config.ChoiceBackConfig;
 import com.quarty.housamoembedtrans.translation.IGameScenePort;
 import com.quarty.housamoembedtrans.util.IoUtils;
 
@@ -67,13 +66,12 @@ import java.util.concurrent.atomic.AtomicReference;
  *   2. 确认是 Live A Hero (jp.co.lifewonders.liveahero)
  *   3. Application.attach 后注册生命周期监听，等待首次 Activity resume 返回
  *   4. 在主线程后续消息中初始化 ShadowHook → 加载 native 库 → nativeStart
- *   5. nativeStart 的后台线程等待 libil2cpp.so，再安装游戏 Hook
+ *   5. 后台线程等待 libil2cpp.so，Unity ExecuteTasks 返回后解析并安装，最终回报才发布业务端口
  */
 
 public class MainHook {
 
     private static final String CONFIG_FILE_NAME = "config.json";
-    private static final String RUNTIME_FILE_NAME = "runtime.json";
     private static final String CHARDICT_FILE_NAME = "chardict.json";
     private static final String GAMETERMS_FILE_NAME = "gameterms.json";
     private static final String TERM_ASSET_DIRECTORY = "term/";
@@ -89,12 +87,18 @@ public class MainHook {
     private static Runnable sStartupAttempt;
     private static boolean sFirstActivityResumed;
     private static boolean sNativeInitializationStarted;
+    private static boolean sNativeResultChannelReady;
+    // Guarded by MainHook.class; result effects are consumed on the main Looper.
+    private static boolean sNativeResultPosted;
+    private static boolean sNativeResultConsumed;
     private static boolean sWaitingToastShown;
     private static volatile TranslationServiceClient sTranslationClient;
     private static volatile GameContinuationUi sContinuationUi;
     private static volatile boolean sContinuationEnabled;
     private static boolean sContinuationSettingsObserved;
     private static volatile GameScenePort sGameScenePort;
+    // Owned by the main looper until the native final result consumes it.
+    private static GameScenePort sPreparedScenePort;
     private static volatile Context sTargetContext;
     private static volatile boolean sOverwriteExistingJson;
     private static volatile boolean sMissingQuestPatchNativeLogged;
@@ -173,7 +177,7 @@ public class MainHook {
 
     /**
      * Game-process implementation of the one registered Scene port.  The
-     * adapter is registered only after nativeStart and the injected game mirror
+     * adapter is registered only after native readiness and the injected game mirror
      * store are ready, so a fast Binder registration cannot hit an unloaded
      * native policy entry point.
      */
@@ -1299,147 +1303,6 @@ public class MainHook {
         }
     }
 
-    private static final class RVA {
-        long findScenarioData = 0;
-        long initBase = 0;
-        long chapterAddScenario = 0;
-        long initText = 0;
-        long pageTextChange = 0;
-        long addSelection = 0;
-        long showSelection = 0;
-        long remakeText = 0;
-        long uguiSelectionInit = 0;
-        long uguiSelectionClearAll = 0;
-        long uiTextSetText = 0;
-    }
-
-    private static final class Layout {
-        Il2CppStringLayout il2CppString = new Il2CppStringLayout();
-        Il2CppArrayLayout il2CppArray = new Il2CppArrayLayout();
-        Il2CppListLayout il2CppList = new Il2CppListLayout();
-        AdvPageLayout advPage = new AdvPageLayout();
-        AdvEngineLayout advEngine = new AdvEngineLayout();
-        AdvSelectionManagerLayout advSelectionManager =
-            new AdvSelectionManagerLayout();
-        AdvSelectionLayout advSelection = new AdvSelectionLayout();
-        AdvUguiSelectionLayout advUguiSelection =
-            new AdvUguiSelectionLayout();
-        AdvScenarioPageDataLayout advScenarioPageData = new AdvScenarioPageDataLayout();
-        ScenarioLabelDataLayout scenarioLabelData = new ScenarioLabelDataLayout();
-        AdvScenarioDataLayout advScenarioData = new AdvScenarioDataLayout();
-        Il2CppDictionaryLayout il2CppDictionary = new Il2CppDictionaryLayout();
-        DictionaryEntryLayout dictionaryEntry = new DictionaryEntryLayout();
-        AdvCommandLayout advCommand = new AdvCommandLayout();
-        StringGridRowLayout stringGridRow = new StringGridRowLayout();
-        AdvCommandCharacterLayout advCommandCharacter = new AdvCommandCharacterLayout();
-        AdvCommandSelectionLayout advCommandSelection = new AdvCommandSelectionLayout();
-        AdvCommandJumpLayout advCommandJump = new AdvCommandJumpLayout();
-        TextColumnsLayout textColumns = new TextColumnsLayout();
-
-        private static final class Il2CppStringLayout {
-            long length = 0;
-            long chars = 0;
-        }
-
-        private static final class Il2CppArrayLayout {
-            long length = 0;
-            long firstElement = 0;
-            int pointerSize = 0;
-        }
-
-        private static final class Il2CppListLayout {
-            long items = 0;
-            long size = 0;
-        }
-
-        private static final class AdvPageLayout {
-            long currentData = 0;
-            long engine = 0;
-        }
-
-        private static final class AdvEngineLayout {
-            long selectionManager = 0;
-        }
-
-        private static final class AdvSelectionManagerLayout {
-            long selections = 0;
-            long isShowing = 0;
-        }
-
-        private static final class AdvSelectionLayout {
-            long text = 0;
-            long rowData = 0;
-        }
-
-        private static final class AdvUguiSelectionLayout {
-            long text = 0;
-            long data = 0;
-        }
-
-        private static final class AdvScenarioPageDataLayout {
-            long commandList = 0;
-            long textDataList = 0;
-            long scenarioLabelData = 0;
-            long pageNo = 0;
-            long messageWindowName = 0;
-        }
-
-        private static final class ScenarioLabelDataLayout {
-            long pageDataList = 0;
-            long scenarioLabel = 0;
-            long next = 0;
-            long commandList = 0;
-            long scenarioLabelCommand = 0;
-        }
-
-        private static final class AdvScenarioDataLayout {
-            long name = 0;
-            long jumpDataList = 0;
-            long scenarioLabels = 0;
-        }
-
-        private static final class Il2CppDictionaryLayout {
-            long entries = 0;
-            long count = 0;
-        }
-
-        private static final class DictionaryEntryLayout {
-            long hashCode = 0;
-            long key = 0;
-            long value = 0;
-            long size = 0;
-        }
-
-        private static final class AdvCommandLayout {
-            long rowData = 0;
-            long type = 0;
-        }
-
-        private static final class StringGridRowLayout {
-            long rowIndex = 0;
-            long strings = 0;
-        }
-
-        private static final class AdvCommandCharacterLayout {
-            long characterInfo = 0;
-            long nameText = 0;
-        }
-
-        private static final class AdvCommandSelectionLayout {
-            long jumpLabel = 0;
-        }
-
-        private static final class AdvCommandJumpLayout {
-            long jumpLabel = 0;
-            long expressionParser = 0;
-            int conditionColumn = 0;
-        }
-
-        private static final class TextColumnsLayout {
-            int raw = 0;
-        }
-    }
-
     private static final class CharacterWeight {
         float highRelevance = 4.0f;
         float midRelevance = 3.0f;
@@ -1451,9 +1314,6 @@ public class MainHook {
     }
 
     private static final class StartupConfig {
-        RVA rva;
-        Layout layout;
-        ChoiceBackConfig choiceBack;
         CharacterWeight characterWeight;
         int sceneWorkerCount;
         SceneSyncStartupSnapshot sceneSyncSnapshot;
@@ -1464,7 +1324,6 @@ public class MainHook {
         boolean enableParseOnlyDebug;
         boolean overwriteExistingJson;
         String targetLanguage;
-        String gameVersion;
     }
 
     @FunctionalInterface
@@ -1473,8 +1332,8 @@ public class MainHook {
     }
 
     // Tools
-    private static long parseRVA(String value) {
-        // 支持十六进制（0x开头）和十进制格式的 RVA 输入
+    private static long parseConfigInteger(String value) {
+        // Preserve the existing numeric user-setting syntax.
         value = value.trim();
 
         if (value.startsWith("0x") || value.startsWith("0X")) {
@@ -1491,7 +1350,7 @@ public class MainHook {
             return ((Number) value).longValue();
         }
 
-        return parseRVA(String.valueOf(value));
+        return parseConfigInteger(String.valueOf(value));
     }
 
     private static int getConfigInt(JSONObject json, String key) throws Exception {
@@ -1578,139 +1437,6 @@ public class MainHook {
         }
     }
 
-    private static RVA Init_RVA(JSONObject json) throws Exception {
-        RVA rva = new RVA();
-        JSONObject rva_config = json.getJSONObject("RVA");
-        rva.findScenarioData = parseRVA(rva_config.getString("RVA_FindScenarioData"));
-        rva.initBase = parseRVA(rva_config.getString("RVA_InitBase"));
-        rva.initText = parseRVA(rva_config.getString("RVA_InitText"));
-        rva.chapterAddScenario = parseRVA(rva_config.getString("RVA_ChapterAddScenario"));
-        rva.pageTextChange = parseRVA(rva_config.getString("RVA_PageTextChange"));
-        rva.addSelection = parseRVA(rva_config.getString("RVA_AddSelection"));
-        rva.showSelection = parseRVA(rva_config.getString("RVA_ShowSelection"));
-        rva.remakeText = parseRVA(rva_config.getString("RVA_RemakeText"));
-        rva.uguiSelectionInit = parseRVA(
-            rva_config.getString("RVA_UguiSelectionInit")
-        );
-        rva.uguiSelectionClearAll = parseRVA(
-            rva_config.getString("RVA_UguiSelectionClearAll")
-        );
-        rva.uiTextSetText = parseRVA(
-            rva_config.getString("RVA_UiTextSetText")
-        );
-        return rva;
-    }
-
-    private static Layout Init_Layout(JSONObject json) throws Exception {
-        Layout layout = new Layout();
-        JSONObject layoutConfig = json.getJSONObject("Layout");
-
-        JSONObject il2CppString = layoutConfig.getJSONObject("Il2CppString");
-        layout.il2CppString.length = getConfigLong(il2CppString, "Length");
-        layout.il2CppString.chars = getConfigLong(il2CppString, "Chars");
-
-        JSONObject il2CppArray = layoutConfig.getJSONObject("Il2CppArray");
-        layout.il2CppArray.length = getConfigLong(il2CppArray, "Length");
-        layout.il2CppArray.firstElement = getConfigLong(il2CppArray, "FirstElement");
-        layout.il2CppArray.pointerSize = getConfigInt(il2CppArray, "PointerSize");
-
-        JSONObject il2CppList = layoutConfig.getJSONObject("Il2CppList");
-        layout.il2CppList.items = getConfigLong(il2CppList, "Items");
-        layout.il2CppList.size = getConfigLong(il2CppList, "Size");
-
-        JSONObject advPage = layoutConfig.getJSONObject("AdvPage");
-        layout.advPage.currentData = getConfigLong(advPage, "CurrentData");
-        layout.advPage.engine = getConfigLong(advPage, "Engine");
-
-        JSONObject advEngine = layoutConfig.getJSONObject("AdvEngine");
-        layout.advEngine.selectionManager = getConfigLong(
-            advEngine,
-            "SelectionManager"
-        );
-
-        JSONObject advSelectionManager = layoutConfig.getJSONObject(
-            "AdvSelectionManager"
-        );
-        layout.advSelectionManager.selections = getConfigLong(
-            advSelectionManager,
-            "Selections"
-        );
-        layout.advSelectionManager.isShowing = getConfigLong(
-            advSelectionManager,
-            "IsShowing"
-        );
-
-        JSONObject advSelection = layoutConfig.getJSONObject("AdvSelection");
-        layout.advSelection.text = getConfigLong(advSelection, "Text");
-        layout.advSelection.rowData = getConfigLong(advSelection, "RowData");
-
-        JSONObject advUguiSelection = layoutConfig.getJSONObject(
-            "AdvUguiSelection"
-        );
-        layout.advUguiSelection.text = getConfigLong(
-            advUguiSelection,
-            "Text"
-        );
-        layout.advUguiSelection.data = getConfigLong(
-            advUguiSelection,
-            "Data"
-        );
-
-        JSONObject pageData = layoutConfig.getJSONObject("AdvScenarioPageData");
-        layout.advScenarioPageData.commandList = getConfigLong(pageData, "CommandList");
-        layout.advScenarioPageData.textDataList = getConfigLong(pageData, "TextDataList");
-        layout.advScenarioPageData.scenarioLabelData = getConfigLong(pageData, "ScenarioLabelData");
-        layout.advScenarioPageData.pageNo = getConfigLong(pageData, "PageNo");
-        layout.advScenarioPageData.messageWindowName = getConfigLong(pageData, "MessageWindowName");
-
-        JSONObject scenarioLabelData = layoutConfig.getJSONObject("ScenarioLabelData");
-        layout.scenarioLabelData.pageDataList = getConfigLong(scenarioLabelData, "PageDataList");
-        layout.scenarioLabelData.scenarioLabel = getConfigLong(scenarioLabelData, "ScenarioLabel");
-        layout.scenarioLabelData.next = getConfigLong(scenarioLabelData, "Next");
-        layout.scenarioLabelData.commandList = getConfigLong(scenarioLabelData, "CommandList");
-        layout.scenarioLabelData.scenarioLabelCommand = getConfigLong(scenarioLabelData, "ScenarioLabelCommand");
-
-        JSONObject scenarioData = layoutConfig.getJSONObject("AdvScenarioData");
-        layout.advScenarioData.name = getConfigLong(scenarioData, "Name");
-        layout.advScenarioData.jumpDataList = getConfigLong(scenarioData, "JumpDataList");
-        layout.advScenarioData.scenarioLabels = getConfigLong(scenarioData, "ScenarioLabels");
-
-        JSONObject il2CppDictionary = layoutConfig.getJSONObject("Il2CppDictionary");
-        layout.il2CppDictionary.entries = getConfigLong(il2CppDictionary, "Entries");
-        layout.il2CppDictionary.count = getConfigLong(il2CppDictionary, "Count");
-
-        JSONObject dictionaryEntry = layoutConfig.getJSONObject("DictionaryEntry");
-        layout.dictionaryEntry.hashCode = getConfigLong(dictionaryEntry, "HashCode");
-        layout.dictionaryEntry.key = getConfigLong(dictionaryEntry, "Key");
-        layout.dictionaryEntry.value = getConfigLong(dictionaryEntry, "Value");
-        layout.dictionaryEntry.size = getConfigLong(dictionaryEntry, "Size");
-
-        JSONObject advCommand = layoutConfig.getJSONObject("AdvCommand");
-        layout.advCommand.rowData = getConfigLong(advCommand, "RowData");
-        layout.advCommand.type = getConfigLong(advCommand, "Type");
-
-        JSONObject stringGridRow = layoutConfig.getJSONObject("StringGridRow");
-        layout.stringGridRow.rowIndex = getConfigLong(stringGridRow, "RowIndex");
-        layout.stringGridRow.strings = getConfigLong(stringGridRow, "Strings");
-
-        JSONObject character = layoutConfig.getJSONObject("AdvCommandCharacter");
-        layout.advCommandCharacter.characterInfo = getConfigLong(character, "CharacterInfo");
-        layout.advCommandCharacter.nameText = getConfigLong(character, "NameText");
-
-        JSONObject selection = layoutConfig.getJSONObject("AdvCommandSelection");
-        layout.advCommandSelection.jumpLabel = getConfigLong(selection, "JumpLabel");
-
-        JSONObject jump = layoutConfig.getJSONObject("AdvCommandJump");
-        layout.advCommandJump.jumpLabel = getConfigLong(jump, "JumpLabel");
-        layout.advCommandJump.expressionParser = getConfigLong(jump, "ExpressionParser");
-        layout.advCommandJump.conditionColumn = getConfigInt(jump, "ConditionColumn");
-
-        JSONObject textColumns = layoutConfig.getJSONObject("TextColumns");
-        layout.textColumns.raw = getConfigInt(textColumns, "Raw");
-
-        return layout;
-    }
-
     private static boolean Init_EnablePageRecDebug(JSONObject json) throws Exception {
         JSONObject userSettings = json.getJSONObject("UserSettings");
         return userSettings.getBoolean("EnablePageRecDebug");
@@ -1774,20 +1500,8 @@ public class MainHook {
         return userSettings.getString("TargetLanguage");
     }
 
-    private static String Init_GameVersion(JSONObject json) throws Exception {
-        return json.getString("GameVersion");
-    }
-
-    private static StartupConfig parseStartupConfig(
-        JSONObject userConfig,
-        JSONObject runtimeConfig
-    ) throws Exception {
-        JSONObject runtimeConfigs = runtimeConfig.getJSONObject("RuntimeConfigs");
-
+    private static StartupConfig parseStartupConfig(JSONObject userConfig) throws Exception {
         StartupConfig config = new StartupConfig();
-        config.rva = Init_RVA(runtimeConfigs);
-        config.layout = Init_Layout(runtimeConfigs);
-        config.choiceBack = new ChoiceBackConfig(runtimeConfigs.getJSONObject("ChoiceBack"));
         config.characterWeight = Init_CharacterWeight(userConfig);
         JSONObject userSettings = userConfig.getJSONObject("UserSettings");
         config.sceneSyncSnapshot = SceneSyncStartupSnapshot.of(
@@ -1801,7 +1515,6 @@ public class MainHook {
         config.enablePageRecTasks = config.enablePageRecDebug && !config.enableParseOnlyDebug;
         config.overwriteExistingJson = Init_OverwriteExistingJson(userConfig);
         config.targetLanguage = Init_TargetLanguage(userConfig);
-        config.gameVersion = Init_GameVersion(runtimeConfig);
         return config;
     }
 
@@ -1821,12 +1534,7 @@ public class MainHook {
             return null;
         }
         Log.initializeGame(context);
-        JSONObject runtimeConfig = loadStartupJson(
-            context,
-            RUNTIME_FILE_NAME,
-            MainHook::validateRuntimeStartupJson
-        );
-        return parseStartupConfig(userConfig, runtimeConfig);
+        return parseStartupConfig(userConfig);
     }
 
     private static JSONObject loadStartupJson(
@@ -1868,15 +1576,6 @@ public class MainHook {
         Init_OverwriteExistingJson(json);
         Init_TargetLanguage(json);
         StartupSettings.normalizeSceneSyncSettings(json.getJSONObject("UserSettings"));
-    }
-
-    private static void validateRuntimeStartupJson(JSONObject json) throws Exception {
-        if (Init_GameVersion(json).trim().isEmpty()) {
-            throw new IllegalArgumentException("runtime.GameVersion must not be empty");
-        }
-        JSONObject runtimeConfigs = json.getJSONObject("RuntimeConfigs");
-        Init_RVA(runtimeConfigs);
-        Init_Layout(runtimeConfigs);
     }
 
     /** Deterministically binds a request ID to the exact request bytes. */
@@ -2564,6 +2263,7 @@ public class MainHook {
                 if (!sNativeInitializationStarted) {
                     queueStartupAttempt();
                 } else {
+                    if (sNativeResultChannelReady) nativeRetryInitializationResult();
                     TranslationServiceClient client = sTranslationClient;
                     if (client != null) client.onHetOnline();
                 }
@@ -2662,6 +2362,7 @@ public class MainHook {
 
     private static void initializeTarget(Context context) {
         if (sNativeInitializationStarted) {
+            if (sNativeResultChannelReady) nativeRetryInitializationResult();
             TranslationServiceClient client = sTranslationClient;
             if (client != null) client.onHetOnline();
             return;
@@ -2717,18 +2418,6 @@ public class MainHook {
             sTranslationClient = client;
             client.bind();
 
-            String installedGameVersion = context.getPackageManager()
-                .getPackageInfo(context.getPackageName(), 0).versionName;
-            String resourceGameVersion = startup.gameVersion.trim();
-            if (!resourceGameVersion.equals(installedGameVersion)) {
-                reportGameStartupFailure(client,
-                    "游戏版本与运行时资源版本不一致：游戏 " + installedGameVersion
-                        + "，资源 " + resourceGameVersion
-                        + "。请使用与当前 LAH 版本匹配的运行时配置。");
-                showWaitingForHet();
-                return;
-            }
-
             Log.game(
                 "[HousamoTrans] Deferred startup: initializing ShadowHook..."
             );
@@ -2770,11 +2459,8 @@ public class MainHook {
             System.loadLibrary("housamo_trans");
             Log.game("[HousamoTrans] Native library loaded successfully.");
 
+            sPreparedScenePort = preparedScenePort;
             nativeStart(
-                startup.gameVersion,
-                startup.rva,
-                startup.layout,
-                startup.choiceBack,
                 startup.characterWeight,
                 startup.sceneWorkerCount,
                 startup.enablePageRecDebug,
@@ -2787,29 +2473,14 @@ public class MainHook {
                 gametermsJson,
                 baseDir
             );
-            // Bind may have completed earlier, but no Game Scene port is
-            // registered until native policy, the injected mirror directory,
-            // and the adapter are all ready.
-            sGameScenePort = preparedScenePort;
-            s_loaded = true;
-            client.setGameStartupFailure("");
-            client.setGameScenePort(preparedScenePort);
-            Log.game(
-                "[HousamoTrans] Native initialization dispatched; Scene port ready. gameVersion="
-                    + startup.gameVersion
-                    + " targetLanguage="
-                    + startup.targetLanguage
-                    + " sceneWorkerCount="
-                    + startup.sceneWorkerCount
-                    + " parseOnlyDebug="
-                    + startup.enableParseOnlyDebug
-                    + " pageRecTasks=" + (startup.enablePageRecDebug && startup.enablePageRecTasks)
-                    + " pageRecExport=" + startup.enablePageRecDebug
-                    + (startup.enablePageRecDebug ? " output=page_rec" : " apiOwner=het-service")
-            );
+            sNativeResultChannelReady = true;
+            Log.game("[HousamoTrans] Native initialization is waiting for Unity ExecuteTasks.");
         } catch (Throwable t) {
             TranslationServiceClient client = sTranslationClient;
-            if (!s_loaded && preparedScenePort != null) preparedScenePort.close();
+            if (!s_loaded && preparedScenePort != null) {
+                if (sPreparedScenePort == preparedScenePort) sPreparedScenePort = null;
+                preparedScenePort.close();
+            }
             Log.game(
                 "[HousamoTrans] Initialization failed: "
                     + t.getClass().getSimpleName()
@@ -2827,6 +2498,64 @@ public class MainHook {
                 showWaitingForHet();
             }
         }
+    }
+
+    // Native retains the same terminal result until the main Looper consumes it.
+    // A queued runnable is not an acknowledgement, and at most one is pending.
+    private static synchronized boolean onNativeInitializationResult(boolean success, String reason) {
+        if (sNativeResultConsumed) return true;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            consumeNativeInitializationResult(success, reason);
+            return sNativeResultConsumed;
+        }
+        if (sNativeResultPosted || sStartupHandler == null) return false;
+        sNativeResultPosted = true;
+        try {
+            boolean posted = sStartupHandler.post(() -> {
+                synchronized (MainHook.class) {
+                    try {
+                        consumeNativeInitializationResult(success, reason);
+                    } catch (Throwable error) {
+                        Log.e("HousamoTrans", "Native final result retained for another delivery", error);
+                    } finally {
+                        sNativeResultPosted = false;
+                    }
+                }
+            });
+            if (!posted) sNativeResultPosted = false;
+        } catch (Throwable error) {
+            sNativeResultPosted = false;
+            throw error;
+        }
+        return false;
+    }
+
+    private static void consumeNativeInitializationResult(boolean success, String reason) {
+        if (sNativeResultConsumed) return;
+        GameScenePort port = sPreparedScenePort;
+        TranslationServiceClient client = sTranslationClient;
+        if (port == null || client == null) return;
+        if (!success) {
+            String message = "游戏模块启动失败：" + reason;
+            reportGameStartupFailure(client, message);
+            port.close();
+            sPreparedScenePort = null;
+            sNativeResultConsumed = true;
+            Toast.makeText(sTargetContext, message, Toast.LENGTH_LONG).show();
+            return;
+        }
+        client.setGameStartupFailure("");
+        try {
+            client.setGameScenePort(port);
+        } catch (RemoteException error) {
+            // The client retains the port for its existing reconnect path.
+            Log.e("HousamoTrans", "Could not publish ready game ports", error);
+        }
+        sGameScenePort = port;
+        s_loaded = true;
+        sPreparedScenePort = null;
+        sNativeResultConsumed = true;
+        Log.game("[HousamoTrans] Native hooks ready; business ports published.");
     }
 
     private static void reportGameStartupFailure(
@@ -2870,11 +2599,9 @@ public class MainHook {
 
     static native boolean nativePlayContinuation(String playToken, String recordId, String stepsJson);
 
+    private static native void nativeRetryInitializationResult();
+
     private static native void nativeStart(
-        String gameVersion,
-        RVA rva,
-        Layout layout,
-        ChoiceBackConfig choiceBack,
         CharacterWeight characterWeight,
         int sceneWorkerCount,
         boolean enablePageRecDebug,

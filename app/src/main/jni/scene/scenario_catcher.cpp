@@ -230,7 +230,7 @@ static ListView ReadList(void* list_ptr, int max_size) {
         return view;
     }
 
-    const auto& list = g_runtime_config.layout.il2cpp_list;
+    const auto& list = het::runtime::Snapshot().layout.il2cpp_list;
     view.size = read_int(list_ptr, list.size);
     view.items = read_ptr(list_ptr, list.items);
     view.ok = view.size >= 0 && view.size <= max_size && valid_ptr(view.items);
@@ -242,12 +242,12 @@ static void* ListElement(const ListView& list, int index) {
         return nullptr;
     }
 
-    const auto& array = g_runtime_config.layout.il2cpp_array;
+    const auto& array = het::runtime::Snapshot().layout.il2cpp_array;
     return read_ptr(list.items, array.first_element + index * array.pointer_size);
 }
 
 static std::string ReadLabelName(void* label_data) {
-    const auto& label_layout = g_runtime_config.layout.scenario_label_data;
+    const auto& label_layout = het::runtime::Snapshot().layout.scenario_label_data;
     void* label_ptr = read_ptr(label_data, label_layout.scenario_label);
     return read_il2cpp_string(label_ptr);
 }
@@ -257,14 +257,14 @@ static std::string ReadRowStringColumn(void* cmd_item, int column_index, void** 
         return {};
     }
 
-    const auto& layout = g_runtime_config.layout;
+    const auto& layout = het::runtime::Snapshot().layout;
     const auto& cmd = layout.adv_command;
     const auto& row = layout.string_grid_row;
     const auto& array = layout.il2cpp_array;
 
     void* row_data = read_ptr(cmd_item, cmd.row_data);
     void* strings = read_ptr(row_data, row.strings);
-    int len = read_int(strings, array.length);
+    int len = read_array_length(strings);
 
     if (len <= column_index || len > 4096) {
         return {};
@@ -310,7 +310,7 @@ static bool ReadGridField(void* object, const char* name, void* value) {
 }
 
 static void* ReadStoryTableHeader(void* command, int* header_index) {
-    void* row = read_ptr(command, g_runtime_config.layout.adv_command.row_data);
+    void* row = read_ptr(command, het::runtime::Snapshot().layout.adv_command.row_data);
     void* grid = nullptr;
     void* rows = nullptr;
     if (!ReadGridField(row, "grid", &grid)
@@ -332,8 +332,8 @@ static std::map<std::string,int> StageColumns(void* command) {
     void* header = ReadStoryTableHeader(command, &header_index);
     std::map<std::string,int> result;
     if (!header) return result;
-    const auto& a = g_runtime_config.layout.il2cpp_array;
-    const int count = read_int(header,a.length);
+    const auto& a = het::runtime::Snapshot().layout.il2cpp_array;
+    const int count = read_array_length(header);
     if (count < 1 || count > 4096) return result;
     for (int i=0;i<count;++i) {
         const auto name=read_il2cpp_string(read_ptr(header,a.first_element+i*a.pointer_size));
@@ -398,8 +398,8 @@ static bool FindStoryColumn(void* command, const char* name, int* column) {
     int header_index = -1;
     void* strings = ReadStoryTableHeader(command, &header_index);
     if (!valid_ptr(strings)) return false;
-    const auto& array = g_runtime_config.layout.il2cpp_array;
-    int count = read_int(strings, array.length);
+    const auto& array = het::runtime::Snapshot().layout.il2cpp_array;
+    int count = read_array_length(strings);
     if (count <= 0 || count > 4096) return false;
     for (int i = 0; i < count; ++i) {
         if (read_il2cpp_string(read_ptr(strings, array.first_element + i * array.pointer_size)) == name) {
@@ -421,8 +421,8 @@ static bool ReadNamedRowStringColumn(void* command, const char* name, std::strin
 static void LogStoryTableHeader(void* command, const std::string& scene) {
     int header_index = -1;
     void* strings = ReadStoryTableHeader(command, &header_index);
-    const auto& array = g_runtime_config.layout.il2cpp_array;
-    int count = read_int(strings, array.length);
+    const auto& array = het::runtime::Snapshot().layout.il2cpp_array;
+    int count = read_array_length(strings);
     if (count <= 0 || count > 4096) {
         LOGW("[ScenarioCatcher] table_header scene=%s unavailable: headerRow=%d count=%d",
              scene.c_str(), header_index, count);
@@ -504,20 +504,20 @@ static std::string CatchTextLabel(
 }
 
 static std::string ReadCharacterName(void* cmd_item) {
-    const auto& character = g_runtime_config.layout.adv_command_character;
+    const auto& character = het::runtime::Snapshot().layout.adv_command_character;
     void* info = read_ptr(cmd_item, character.character_info);
     void* name_text = read_ptr(info, character.name_text);
     return read_il2cpp_string(name_text);
 }
 
 static std::string ReadJumpLabel(void* cmd_item) {
-    const auto& jump = g_runtime_config.layout.adv_command_jump;
+    const auto& jump = het::runtime::Snapshot().layout.adv_command_jump;
     void* label_ptr = read_ptr(cmd_item, jump.jump_label);
     return read_il2cpp_string(label_ptr);
 }
 
 static std::string ReadSelectionJumpLabel(void* cmd_item) {
-    const auto& selection = g_runtime_config.layout.adv_command_selection;
+    const auto& selection = het::runtime::Snapshot().layout.adv_command_selection;
     void* label_ptr = read_ptr(cmd_item, selection.jump_label);
     return read_il2cpp_string(label_ptr);
 }
@@ -548,7 +548,7 @@ static bool ParseScenarioLabels(
         return false;
     }
 
-    const auto& layout = g_runtime_config.layout;
+    const auto& layout = het::runtime::Snapshot().layout;
     const auto& scenario = layout.adv_scenario_data;
     const auto& dict = layout.il2cpp_dictionary;
     const auto& entry = layout.dictionary_entry;
@@ -562,7 +562,7 @@ static bool ParseScenarioLabels(
     void* label_dict = read_ptr(scenario_data, scenario.scenario_labels);
     void* entries = read_ptr(label_dict, dict.entries);
     int dict_count = read_int(label_dict, dict.count);
-    int entry_capacity = read_int(entries, array.length);
+    int entry_capacity = read_array_length(entries);
 
     if (dict_count <= 0 || dict_count > 8192
         || entry_capacity <= 0 || entry_capacity > 8192
@@ -1716,7 +1716,7 @@ private:
 
             const RuntimeLabelNode& label = it->second;
             ListView pages = ReadList(
-                read_ptr(label.label_data, g_runtime_config.layout.scenario_label_data.page_data_list),
+                read_ptr(label.label_data, het::runtime::Snapshot().layout.scenario_label_data.page_data_list),
                 8192);
             if (!pages.ok) {
                 LOGW("[ScenarioCatcher] page list invalid label=%s", label.label.c_str());
@@ -1742,14 +1742,14 @@ private:
                 job.page_index = page_index;
                 job.page_no = read_int(
                     page_data,
-                    g_runtime_config.layout.adv_scenario_page_data.page_no
+                    het::runtime::Snapshot().layout.adv_scenario_page_data.page_no
                 );
                 job.label = label.label;
                 job.page_data = page_data;
 
                 if (!header_logged_) {
                     // Inspect in submission order. No managed pointer is retained.
-                    const auto& layout = g_runtime_config.layout;
+                    const auto& layout = het::runtime::Snapshot().layout;
                     ListView commands = ReadList(
                         read_ptr(page_data, layout.adv_scenario_page_data.command_list), 4096);
                     for (int i = 0; commands.ok && i < commands.size; ++i) {
@@ -2082,7 +2082,7 @@ private:
             return result;
         }
 
-        const auto& layout = g_runtime_config.layout;
+        const auto& layout = het::runtime::Snapshot().layout;
         const auto& page = layout.adv_scenario_page_data;
         const auto& cmd = layout.adv_command;
 

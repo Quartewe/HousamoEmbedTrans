@@ -21,12 +21,7 @@ het::utage::Api het::utage::api;
 
 namespace {
 enum Result { Restored = 0, NoTarget = 1, Busy = 2, Unavailable = 3, Failed = 5 };
-// Published with the Unity pump hook; immutable after startup. The configured
-// GNU build ID gates every version-specific hook and page-top call site.
-ChoiceBackConfig runtime;
-uintptr_t base = 0;
-bool initialized = false;
-std::atomic<bool> ready{false};
+const ChoiceBackAddresses& Runtime() { return het::runtime::Snapshot().choice_back; }
 std::mutex mailboxMutex;
 uint64_t epoch = 0; // read/published under mailboxMutex; mutated only on Unity
 bool occupied = false;
@@ -342,7 +337,8 @@ Factory startGameOriginal = nullptr;
 Factory loadFactoryOriginal = nullptr;
 
 void BeginPage(void* self, void* data, const void* method) {
-    if (ready.load() && api.Get(self, "get_Engine") == engine.Get()) {
+    if (!het::runtime::BusinessEnabled()) return beginOriginal(self, data, method);
+    if (het::runtime::BusinessEnabled() && api.Get(self, "get_Engine") == engine.Get()) {
         ++pageVisit;
         candidateVisit = 0;
         candidate.reset();
@@ -359,17 +355,18 @@ void BeginPage(void* self, void* data, const void* method) {
         }
     }
     beginOriginal(self, data, method);
-    if (ready.load() && active && currentPage.Get() == data && !loadLease
+    if (het::runtime::BusinessEnabled() && active && currentPage.Get() == data && !loadLease
         && api.Get(self, "get_Engine") == engine.Get()) UpdateScene(data);
 }
 
 void SavePage(void* self, void* value, const void* method) {
+    if (!het::runtime::BusinessEnabled()) return saveOriginal(self, value, method);
     // This is the verified page-top BLR in CoStartPage, not a SavePoint or a
     // user save taken after commands have already changed state.
     const auto caller = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
     saveOriginal(self, value, method);
-    if (!ready.load() || !active || unavailable || loadLease || value != engine.Get()
-        || caller != base + runtime.save_page_caller || !currentPage.Get()
+    if (!het::runtime::BusinessEnabled() || !active || unavailable || loadLease || value != engine.Get()
+        || caller != Runtime().save_page_caller || !currentPage.Get()
         || CurrentData() != currentPage.Get()) return;
     candidate = Snapshot::Capture(api.Get(self, "get_CurrentAutoSaveData"), currentPage.Get());
     candidateVisit = pageVisit;
@@ -377,8 +374,9 @@ void SavePage(void* self, void* value, const void* method) {
 }
 
 bool WaitInput(void* self, const void* method) {
+    if (!het::runtime::BusinessEnabled()) return waitOriginal(self, method);
     bool result = waitOriginal(self, method);
-    if (!ready.load() || !active || api.Get(self, "get_Engine") != engine.Get()
+    if (!het::runtime::BusinessEnabled() || !active || api.Get(self, "get_Engine") != engine.Get()
         || !IsWaiting(self)) return result;
     waiting = true;
     if (loadLease) {
@@ -409,7 +407,8 @@ bool WaitInput(void* self, const void* method) {
 }
 
 void Select(void* self, void* selection, const void* method) {
-    bool ours = ready.load() && api.Get(self, "get_Engine") == engine.Get();
+    if (!het::runtime::BusinessEnabled()) return selectOriginal(self, selection, method);
+    bool ours = het::runtime::BusinessEnabled() && api.Get(self, "get_Engine") == engine.Get();
     if (ours && selection && selection == dispatchingSelection) {
         selectOriginal(self,selection,method);
         return;
@@ -420,111 +419,73 @@ void Select(void* self, void* selection, const void* method) {
     selectOriginal(self, selection, method);
 }
 void StartScenario(void* self, void* label, int page, const void* method) {
-    if (ready.load()) NewSession(api.Get(self, "get_Engine"), true);
+    if (!het::runtime::BusinessEnabled()) return startOriginal(self, label, page, method);
+    if (het::runtime::BusinessEnabled()) NewSession(api.Get(self, "get_Engine"), true);
     startOriginal(self, label, page, method);
 }
 void EndScenario(void* self, const void* method) {
-    if (ready.load() && api.Get(self, "get_Engine") == engine.Get()) NewSession(nullptr, false);
+    if (!het::runtime::BusinessEnabled()) return endOriginal(self, method);
+    if (het::runtime::BusinessEnabled() && api.Get(self, "get_Engine") == engine.Get()) NewSession(nullptr, false);
     endOriginal(self, method);
 }
 void Destroy(void* self, const void* method) {
-    bool ours = ready.load() && self == engine.Get();
-    bool ownsLoad = ready.load() && self == loadEngine.Get();
+    if (!het::runtime::BusinessEnabled()) return destroyOriginal(self, method);
+    bool ours = het::runtime::BusinessEnabled() && self == engine.Get();
+    bool ownsLoad = het::runtime::BusinessEnabled() && self == loadEngine.Get();
     if (ours) NewSession(nullptr, false);
     destroyOriginal(self, method);
     if (ownsLoad) { loadLease.reset(); loadEngine.Reset(); loadRoutine.Reset(); }
 }
 void* StartGame(void* self, void* label, const void* method) {
-    if (ready.load()) NewSession(self, false);
+    if (!het::runtime::BusinessEnabled()) return startGameOriginal(self, label, method);
+    if (het::runtime::BusinessEnabled()) NewSession(self, false);
     return startGameOriginal(self, label, method);
 }
 void Load(void* self, void* save, const void* method) {
-    if (ready.load()) {
+    if (!het::runtime::BusinessEnabled()) return loadOriginal(self, save, method);
+    if (het::runtime::BusinessEnabled()) {
         if (!internalLoad) NewSession(self, true);
         else if (loadLease && save == loadLease->Save()) enteredLoad = true;
     }
     loadOriginal(self, save, method);
 }
 bool MoveLoad(void* self, const void* method) {
+    if (!het::runtime::BusinessEnabled()) return moveOriginal(self, method);
     void* save = nullptr;
-    bool ours = ready.load() && loadLease && api.Read(self, "saveData", save)
+    bool ours = het::runtime::BusinessEnabled() && loadLease && api.Read(self, "saveData", save)
         && save == loadLease->Save();
     bool more = moveOriginal(self, method);
     if (ours && !more) loadEnded = true;
     return more;
 }
 void* CreateLoad(void* self, void* save, const void* method) {
+    if (!het::runtime::BusinessEnabled()) return loadFactoryOriginal(self, save, method);
     void* routine = loadFactoryOriginal(self, save, method);
-    if (ready.load() && internalLoad && loadLease && save == loadLease->Save()) {
+    if (het::runtime::BusinessEnabled() && internalLoad && loadLease && save == loadLease->Save()) {
         loadRoutine = Root(routine);
     }
     return routine;
 }
 
-struct ImageMatch { uintptr_t base; const std::vector<unsigned char>& build_id; bool matched = false; };
-int MatchImage(dl_phdr_info* info, size_t, void* context) {
-    auto& match = *static_cast<ImageMatch*>(context);
-    if (info->dlpi_addr != match.base) return 0;
-    for (int i = 0; i < info->dlpi_phnum; ++i) {
-        const auto& ph = info->dlpi_phdr[i];
-        if (ph.p_type != PT_NOTE) continue;
-        const auto* cursor = reinterpret_cast<const unsigned char*>(info->dlpi_addr + ph.p_vaddr);
-        const auto* end = cursor + ph.p_memsz;
-        while (static_cast<size_t>(end - cursor) >= sizeof(ElfW(Nhdr))) {
-            ElfW(Nhdr) note;
-            std::memcpy(&note, cursor, sizeof(note));
-            cursor += sizeof(note);
-            size_t names = (static_cast<size_t>(note.n_namesz) + 3) & ~size_t(3);
-            size_t descs = (static_cast<size_t>(note.n_descsz) + 3) & ~size_t(3);
-            if (names > static_cast<size_t>(end - cursor)
-                || descs > static_cast<size_t>(end - cursor) - names) break;
-            if (note.n_type == NT_GNU_BUILD_ID && note.n_namesz == 4
-                && std::memcmp(cursor, "GNU", 4) == 0 && note.n_descsz == match.build_id.size()
-                && std::memcmp(cursor + names, match.build_id.data(), match.build_id.size()) == 0) match.matched = true;
-            cursor += names + descs;
-        }
-    }
-    return 1;
-}
-
-bool Install() {
-#if !defined(__aarch64__)
-    return false;
-#else
-    if (!api.Init()) {
-        LOGW("[ChoiceBack] IL2CPP metadata API unavailable");
-        return false;
-    }
-    struct Hook { uintptr_t rva; void* replacement; void** original; void* stub; };
+bool InstallHooks(het::runtime::HookBatch& batch, std::string& error) {
+    struct Hook { const char* name; uintptr_t address; void* replacement; void** original; };
     Hook hooks[] = {
-        {runtime.begin_page, reinterpret_cast<void*>(BeginPage), reinterpret_cast<void**>(&beginOriginal), nullptr},
-        {runtime.save_page, reinterpret_cast<void*>(SavePage), reinterpret_cast<void**>(&saveOriginal), nullptr},
-        {runtime.wait_input, reinterpret_cast<void*>(WaitInput), reinterpret_cast<void**>(&waitOriginal), nullptr},
-        {runtime.select, reinterpret_cast<void*>(Select), reinterpret_cast<void**>(&selectOriginal), nullptr},
-        {runtime.start_scenario, reinterpret_cast<void*>(StartScenario), reinterpret_cast<void**>(&startOriginal), nullptr},
-        {runtime.end_scenario, reinterpret_cast<void*>(EndScenario), reinterpret_cast<void**>(&endOriginal), nullptr},
-        {runtime.destroy, reinterpret_cast<void*>(Destroy), reinterpret_cast<void**>(&destroyOriginal), nullptr},
-        {runtime.load, reinterpret_cast<void*>(Load), reinterpret_cast<void**>(&loadOriginal), nullptr},
-        {runtime.move_load, reinterpret_cast<void*>(MoveLoad), reinterpret_cast<void**>(&moveOriginal), nullptr},
-        {runtime.create_load, reinterpret_cast<void*>(CreateLoad), reinterpret_cast<void**>(&loadFactoryOriginal), nullptr},
-        {runtime.start_game, reinterpret_cast<void*>(StartGame), reinterpret_cast<void**>(&startGameOriginal), nullptr},
+        {"ChoiceBack.begin_page", Runtime().begin_page, reinterpret_cast<void*>(BeginPage), reinterpret_cast<void**>(&beginOriginal)},
+        {"ChoiceBack.save_page", Runtime().save_page, reinterpret_cast<void*>(SavePage), reinterpret_cast<void**>(&saveOriginal)},
+        {"ChoiceBack.wait_input", Runtime().wait_input, reinterpret_cast<void*>(WaitInput), reinterpret_cast<void**>(&waitOriginal)},
+        {"ChoiceBack.select", Runtime().select, reinterpret_cast<void*>(Select), reinterpret_cast<void**>(&selectOriginal)},
+        {"ChoiceBack.start_scenario", Runtime().start_scenario, reinterpret_cast<void*>(StartScenario), reinterpret_cast<void**>(&startOriginal)},
+        {"ChoiceBack.end_scenario", Runtime().end_scenario, reinterpret_cast<void*>(EndScenario), reinterpret_cast<void**>(&endOriginal)},
+        {"ChoiceBack.destroy", Runtime().destroy, reinterpret_cast<void*>(Destroy), reinterpret_cast<void**>(&destroyOriginal)},
+        {"ChoiceBack.load", Runtime().load, reinterpret_cast<void*>(Load), reinterpret_cast<void**>(&loadOriginal)},
+        {"ChoiceBack.move_load", Runtime().move_load, reinterpret_cast<void*>(MoveLoad), reinterpret_cast<void**>(&moveOriginal)},
+        {"ChoiceBack.create_load", Runtime().create_load, reinterpret_cast<void*>(CreateLoad), reinterpret_cast<void**>(&loadFactoryOriginal)},
+        {"ChoiceBack.start_game", Runtime().start_game, reinterpret_cast<void*>(StartGame), reinterpret_cast<void**>(&startGameOriginal)},
     };
-    for (auto& hook : hooks) {
-        hook.stub = shadowhook_hook_func_addr(reinterpret_cast<void*>(base + hook.rva), hook.replacement, hook.original);
-        if (!hook.stub) {
-            for (auto& installed : hooks) if (installed.stub) shadowhook_unhook(installed.stub);
-            LOGW("[ChoiceBack] hook installation failed at RVA=%lx", static_cast<unsigned long>(hook.rva));
-            return false;
-        }
-    }
-    LOGI("[ChoiceBack] bound configured arm64 GNU build ID");
-    if (!runtime.continuation) {
-        LOGW("[Continuation] no addresses configured for this build");
-    } else if (!continuation::Install(base, *runtime.continuation)) {
-        LOGW("[Continuation] could not install playback hooks for the configured build");
+    for (const auto& hook : hooks) {
+        if (!batch.Add(hook.name, hook.address, hook.replacement, hook.original, error)) return false;
     }
     return true;
-#endif
 }
 
 void ProcessRequest() {
@@ -540,8 +501,8 @@ void ProcessRequest() {
     // Sending text and waiting for a page-local effect are ordinary dialogue;
     // only command execution/page transition states must wait before loading.
     bool ordinaryPage = api.Read(page, "status", status)
-        && (status == runtime.send_char || status == runtime.wait_effect_on_input_in_page
-            || status == runtime.wait_input_in_page || status == runtime.wait_input_br_page);
+        && (status == Runtime().send_char || status == Runtime().wait_effect_on_input_in_page
+            || status == Runtime().wait_input_in_page || status == Runtime().wait_input_br_page);
     if (!recoverPlayback && !generatedPlayback && !waiting && (selectedOnPage || !ordinaryPage)) {
         Complete(Busy); return;
     }
@@ -577,20 +538,8 @@ void ProcessOpenStory() {
 }
 } // namespace
 
-bool MatchesGameBuild(uintptr_t base, const ChoiceBackConfig& config) {
-#if defined(__aarch64__)
-    if (!base || config.build_id.empty()) return false;
-    ImageMatch match{base, config.build_id};
-    dl_iterate_phdr(MatchImage, &match);
-    return match.matched;
-#else
-    return false;
-#endif
-}
-
-void ConfigureChoiceBack(uintptr_t il2cpp_base, const ChoiceBackConfig& config) {
-    base = il2cpp_base;
-    runtime = config;
+bool InstallChoiceBack(het::runtime::HookBatch& batch, std::string& error) {
+    return InstallHooks(batch, error);
 }
 
 std::string ReadScenarioQuestLabel(void*, void*) {
@@ -598,12 +547,9 @@ std::string ReadScenarioQuestLabel(void*, void*) {
 }
 
 void PumpChoiceBack() {
-    if (!initialized) {
-        initialized = true;
-        ready.store(Install());
-        if (ready.load()) PublishPosition();
-    }
-    if (!ready.load()) return;
+    if (!het::runtime::BusinessEnabled()) return;
+    static bool first = true;
+    if (first) { first = false; PublishPosition(); }
     if (active) het::story_controls::Update(engine.Get(), loadLease != nullptr);
     if (loadLease) {
         if (executing && loadEnded && targetWaiting && target && loadLease->IsPage(CurrentData())
@@ -663,7 +609,7 @@ void PumpChoiceBack() {
 }
 
 bool DispatchContinuationSelection(void* manager,void* selection) {
-    if (!ready.load() || !selectOriginal || !manager || !selection || !IsWaiting(manager)) return false;
+    if (!het::runtime::BusinessEnabled() || !selectOriginal || !manager || !selection || !IsWaiting(manager)) return false;
     // Reuse the virtual selection's exact MethodInfo (Select(int) is a separate overload).
     const void* method=api.Overload(api.object_get_class(manager),"Select",1,0,api.object_get_class(selection));
     if (!method) return false;
@@ -709,7 +655,7 @@ static void QueueGameRequest(JNIEnv* env, jobject callback, jstring questLabel) 
     int rejected = -1;
     {
         std::lock_guard<std::mutex> lock(mailboxMutex);
-        if (!ready.load()) rejected = Unavailable;
+        if (!het::runtime::BusinessEnabled()) rejected = Unavailable;
         else if (occupied) rejected = Busy;
         else {
             occupied = true;

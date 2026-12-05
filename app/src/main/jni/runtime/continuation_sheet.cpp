@@ -119,7 +119,7 @@ bool BuildSheet(void* manager, const rapidjson::Value& steps, const std::string&
         if (!addRow)
             addRow = api.Overload(klass, "AddRow", 1, 0, api.object_get_class(array.Get()));
         auto slots = reinterpret_cast<void**>(static_cast<unsigned char*>(array.Get()) +
-                                              g_runtime_config.layout.il2cpp_array.first_element);
+                                              het::runtime::Snapshot().layout.il2cpp_array.first_element);
         for (size_t i = 0; i < row.size(); ++i) {
             // Macro/entity import examines every cell. Give it a neutral
             // text cell and install the authored dialogue on the imported row.
@@ -160,7 +160,7 @@ bool BuildSheet(void* manager, const rapidjson::Value& steps, const std::string&
         if (!value.Get())
             return false;
         auto slots = reinterpret_cast<void**>(static_cast<unsigned char*>(array) +
-                                              g_runtime_config.layout.il2cpp_array.first_element);
+                                              het::runtime::Snapshot().layout.il2cpp_array.first_element);
         api.gc_wbarrier_set_field(array, slots + Text, value.Get());
     }
     if (!api.Call(out.scenario.Get(), ".ctor", 1, ctorArgs) ||
