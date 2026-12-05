@@ -1,6 +1,6 @@
 # 游戏层开发文档
 
-本文面向维护游戏注入、剧情提取和翻译回写的开发者。整理日期为 2026-09-20，依据当前源码、`runtime.json` 及原有 `offset.md`。HET 服务、任务调度和持久化见 [HET 层开发文档](het-layer-development.md)。安装和使用流程不在本文范围内。
+本文面向维护游戏注入、剧情提取和翻译回写的开发者。启动解析与资源链章节于 2026-12-05 按本次实现更新；历史设备结果在各自段落单列。HET 服务、任务调度和持久化见 [HET 层开发文档](het-layer-development.md)。
 
 领域术语与行为契约见 [CONTEXT.md](CONTEXT.md)。本文提供代码导航和对象访问说明，不替代它们。
 
@@ -13,8 +13,8 @@
 | 游戏 Java 启动 | [MainHook.java](../app/src/main/java/com/quarty/housamoembedtrans/MainHook.java) | `Application.attach`、配置读取、Native 初始化、游戏端口、JNI 转发 |
 | 服务连接 | [TranslationServiceClient.java](../app/src/main/java/com/quarty/housamoembedtrans/bridge/TranslationServiceClient.java) | Binder 连接、请求提交、结果接收、终态租约与 ACK |
 | 跨进程接口 | [AIDL 目录](../app/src/main/aidl/com/quarty/housamoembedtrans/translation/) | `ITranslationService`、`ITranslationCallback`、`IGameScenePort`、`IGameObbPort`、`IGameChoicePort`、`IStoryPositionListener` |
-| Native 初始化与配置 | [init.cpp](../app/src/main/jni/init.cpp)、[init_config.cpp](../app/src/main/jni/init_config.cpp) | JNI、运行时配置、目标库初始化 |
-| 结构与接口声明 | [housamo.hpp](../app/src/main/jni/housamo.hpp) | `RuntimeConfig`、`OrderKey`、Scene 和 Quest 回写结构 |
+| Native 初始化与配置 | [init.cpp](../app/src/main/jni/init.cpp)、[init_config.cpp](../app/src/main/jni/init_config.cpp) | JNI、用户设置与最终启动结果 |
+| 结构与接口声明 | [housamo.hpp](../app/src/main/jni/housamo.hpp) | 用户设置、`OrderKey`、Scene 和 Quest 回写结构 |
 | Hook | [hook.cpp](../app/src/main/jni/runtime/hook.cpp) | 剧情捕获与当前显示对象观察 |
 | 对象读取 | [ilcpp_reader.cpp](../app/src/main/jni/runtime/ilcpp_reader.cpp) | IL2CPP 指针、字符串等读取辅助函数 |
 | 剧情解析 | [scenario_catcher.cpp](../app/src/main/jni/scene/scenario_catcher.cpp) | label 收集、页面命令解析、分支组织、回写目标登记 |
@@ -42,7 +42,7 @@ HET 前台进入时通过控制管道发送 `RETRY`，仅允许重试尚未进�
 
 模拟器首次加载 bootstrap 时，helper 在保存寄存器后通过 NativeBridge 建立 `het-bootstrap` 隔离命名空间，仅允许 HET 当前安装库目录，并从桥的 `default` 命名空间共享 bootstrap 的 `libc.so`、`libdl.so`、`libm.so`、`liblog.so` 依赖。`root/patches/andkitty-nativebridge-namespace.patch` 为上游配置增加目标进程 namespace 参数；helper 创建后将其交给 injector，避免上游再次选择默认 namespace。临时字符串映射在返回前释放，命名空间由游戏进程持有至退出；重连命中已加载的 bootstrap 时不再创建。创建或关联失败单独报告加载环境错误，当前进程不自动重试。补丁只作用于构建缓存，重复配置检查已应用状态；上游更新导致补丁不匹配时构建直接报错。
 
-helper 装入独立 bootstrap 并交接 JavaVM 和实际安装资源位置。bootstrap 的 JNI_OnLoad 只启动引导线程，立即返回；helper 恢复游戏主线程后，引导线程取得 Application、建立 HET 的 PathClassLoader 及 Native 库搜索路径，再经 `RootEntry` 进入游戏主线程。Root 不等待已经发生过的首次 resume。MainHook、Layout、native 方法和业务 JNI 身份保持原样，Root 路径不装入 Xposed 兼容实现。
+helper 装入独立 bootstrap 并交接 JavaVM 和实际安装资源位置。bootstrap 的 JNI_OnLoad 只启动引导线程，立即返回；helper 恢复游戏主线程后，引导线程取得 Application、建立 HET 的 PathClassLoader 及 Native 库搜索路径，再经 `RootEntry` 进入游戏主线程。Root 不等待已经发生过的首次 resume。MainHook、native 方法和业务 JNI 的类身份保持原样，Root 路径不装入 Xposed 兼容实现。
 
 helper / bootstrap 随 APK 分发，Native 库使用提取式打包，helper 以可执行的 `libhet_injector.so` 条目安装到 Native 库目录；它是 su 执行的 PIE 文件，不由 System.loadLibrary 加载。helper 所需 C++20 / exceptions 与现有 C++17 业务库分开。游戏输出基目录、Provider / Binder 的游戏 UID、业务 AIDL 以及 Scene / 任务语义不因入口而改变。
 
@@ -50,19 +50,19 @@ helper / bootstrap 随 APK 分发，Native 库使用提取式打包，helper 以
 
 ARM64 helper 在远程调用前保存 GPR、FP/SIMD 和内核提供的完整普通 SVE regset，并在解除附着前恢复。当前处于 Streaming SVE / 活跃 ZA 的线程不进入远程调用，返回寄存器状态不支持；这条入口使用普通 AArch64 调用约定。寄存器访问与布局依据 [Linux SVE](https://docs.kernel.org/arch/arm64/sve.html) 和 [SME](https://docs.kernel.org/arch/arm64/sme.html) 的 ptrace 契约。x86_64 helper 保存 GPR 和完整 XSAVE regset；CPU / 系统未启用 XSAVE 时保存 FP/SSE regset。两者均在解除附着前恢复寄存器。helper 忽略 SIGPIPE，HET 的输出管道关闭后仍完成收尾。游戏文件日志只在取得共同运行时所有权后初始化，未选中的入口撤销在线监听。
 
-游戏不调用服务 START，绑定不使用 `BIND_AUTO_CREATE`。Provider 通信失败、绑定被拒绝或连接等待超时时，游戏显示打开 HET 的提示；不通过定时器、再次 resume 或任务提交发起连接重试。普通断连保留已有的被动绑定；绑定失效或返回空 Binder 时解除绑定。在线信号到达后，未开始 Native 初始化的游戏重新读取启动资源；已经开始初始化的游戏只恢复通信。资源更新成功后，HET 通过正在运行的服务再次发送相同信号，供等待资源版本匹配的游戏继续。
+游戏不调用服务 START，绑定不使用 `BIND_AUTO_CREATE`。Provider 通信失败、绑定被拒绝或连接等待超时时，游戏显示打开 HET 的提示；不通过定时器、再次 resume 或任务提交发起连接重试。普通断连保留已有的被动绑定；绑定失效或返回空 Binder 时解除绑定。在线信号到达后，未开始 Native 初始化的游戏重新读取启动资源；已经开始初始化的游戏只恢复通信。前台服务成功接受 START 后发送在线信号，恢复已有配置读取或连接。
 
 绑定回调、在线接收器和启动入口在游戏主线程串行处理。每次绑定持有独立的 `ServiceConnection`，旧回调不能操作新绑定；绑定进行中收到的信号合并保存一次，当前尝试失败或等待超时后可以消费它再尝试一次。没有新信号时，超时只提示，不重绑。启动资源仍沿用同步读取，主线程读取期间收到的广播排在其后处理；没有新增后台读取队列。
 
-开始 ShadowHook 初始化前设置进程内闩锁，后续信号不能再次调用 `nativeStart`；初始化本身失败需要重启游戏。Scene 适配器先准备，Native 策略及镜像目录就绪后再注册 Scene、翻译结果和 choice 端口。资源版本不匹配时只注册诊断端口，避免旧结果提前进入 JNI。普通断连不关闭整个客户端，也不清空 Native 持有的 choice 历史；连接恢复后只重新注册端口。连接服务、Native 初始化派发与 Unity Hook 安装成功仍是不同阶段。
+开始 ShadowHook 初始化前设置进程内闩锁，后续在线信号只恢复通信，不再次调用 `nativeStart`。主 Looper 先持有预备 Scene 端口；日志与 OBB 端口可先连接。收到 native 的最终成功结果后，主 Looper 才置就绪、清除启动错误并发布 Scene、译文与 choice 端口。失败时释放预备端口，沿既有启动失败通道保存原因并在重连时重报。普通断连保留 native 的 choice 历史；初始化失败后的新尝试需要重启游戏。
 
-`runtime.json` 提供目标游戏版本、函数 RVA 和对象布局。任何由游戏包体构建生成且被 HET 使用的地址、偏移或标识都应按实际目标库配置，即使版本号相同，重新构建后也要重新核验。用户配置提供功能开关。配置解析入口在 `init_config.cpp`，业务读取使用 `g_runtime_config`。
+`init_config.cpp` 只读取用户设置。游戏包体相关的入口、字段、容器布局和枚举由进程内一次性构建的**运行时解析快照**提供，不持久化、不跨端回传，也不从离线资产或版本字符串取得。实现入口见 [runtime_startup.cpp](../app/src/main/jni/runtime/runtime_startup.cpp)、[runtime_snapshot.cpp](../app/src/main/jni/runtime/runtime_snapshot.cpp) 与 [runtime_abi.cpp](../app/src/main/jni/runtime/runtime_abi.cpp)。
 
-`RuntimeConfigs.ChoiceBack` 提供回退及播放位置跟踪所需的 arm64 GNU build ID、11 个 hook RVA、页首存档调用返回地址和四个实际使用的页状态值。HET 的 `ConfigStore` 在发布资源前校验该对象，游戏 Java 解析为 `ChoiceBackConfig` 后经 JNI 传入 native；初始化线程复制它，再安装 Unity 主线程 pump，进程运行期间不修改这份配置。`Install` 必须先匹配实际已加载库的 build ID，再使用该组地址安装 hook；不匹配时维持不可用状态。这里的身份匹配是目标二进制绑定，不是重复校验配置格式。
+初始化线程通过 `dl_iterate_phdr` 取得实际加载的唯一 `libil2cpp.so` 及其段边界，在引导 hook 覆盖指令前完成必要的 ABI 只读推导。随后仅安装导出的 `il2cpp_runtime_invoke` 观察器。原 `UnityEngine.UnitySynchronizationContext.ExecuteTasks()` 无 managed exception 返回后，沿既有 Unity pump 一次性解析全部方法、声明类、字段、闭合容器及 PageStatus。PageRec 开关只决定是否挂钩，相应必需方法仍参加完整校验。运行时快照发布后只读，所有消费者直接使用其中的绝对地址与布局。
 
-续写和回退共用上述 ELF 身份检查。续写从 `ChoiceBack.ContinuationRVA` 读取十个专用入口，并复用 `RVA_ShowSelection`。旧覆盖配置缺少续写块时，游戏仅从 Build ID 匹配的随包数据补齐该块，保留覆盖配置的其余参数。没有匹配数据时只停用续写，并记录原因。
+页首存档调用点由 [save_page_caller_scanner.cpp](../app/src/main/jni/runtime/save_page_caller_scanner.cpp) 在可信 FDE 限定的 `CoStartPage.MoveNext` 内解析；控制流、辅助方法、SaveManager 接收者及虚表项共同确认唯一调用，保存精确的绝对返回地址。回退 hook 继续作精确返回地址相等比较，不使用时间窗口。未知指令或不能确认的候选使本次启动失败。
 
-旧 runtime 缺少 `ChoiceBack` 时沿现有无效覆盖配置流程回到随包资源，并由资源更新流程替换为匹配游戏的完整配置；不拼接旧版地址。已有字段不改名或移除。首次接入需要升级 HET；之后仅地址、库身份或状态值变化可以更新 runtime，已初始化的游戏需重启。函数签名、存档复制或加载时序变化仍需修改 native 实现。更新步骤见 [RVA 配置生成](../tools/rva/README.md)。
+全部业务 hook 通过 [hook_batch.cpp](../app/src/main/jni/runtime/hook_batch.cpp) 统一安装，包括 ChoiceBack 和 Continuation。唯一业务门禁初始关闭，闭门回调只调用原函数；整批成功后才以 release/acquire 发布。任一解析或挂载失败，门禁保持关闭并逆序撤回已经安装的业务 hook；撤回失败继续处理其他项并报告。LSPosed 冷启动与 Root 晚接入共用此过程。架构取舍见 [ADR 0001](adr/0001-runtime-il2cpp-snapshot.md)。
 
 | Hook / 入口 | 当前用途 |
 | --- | --- |
@@ -71,9 +71,9 @@ ARM64 helper 在远程调用前保存 GPR、FP/SIMD 和内核提供的完整普�
 | `AdvUguiSelection.Init` | 原函数返回后登记当前选择按钮及其数据/文本组件 |
 | `AdvUguiSelection.ClearAll` | 原函数执行前清空已登记按钮映射 |
 | `InitBase` / `InitText` | 仅 `EnablePageRecDebug` 开启时安装，记录已初始化 label，供 PageRec 按 Scene 导出 |
-| `il2cpp_runtime_invoke` | QuestWriter 识别 `UnityEngine.UnitySynchronizationContext.ExecuteTasks` 返回时机并消费回写队列 |
+| `il2cpp_runtime_invoke` | 原 ExecuteTasks 正常返回后执行一次启动事务，开门后继续消费原回写队列 |
 
-`AddSelection`、`ShowSelection` 出现在配置中不代表当前 Hook 安装了它们。当前选项刷新也不靠重新调用这两个方法。
+`ShowSelection` 由续写路径共用。当前选项文字刷新直接更新已登记的显示对象，不重跑选项构建流程。
 
 ### 2.1 通知栏的剧情位置
 
@@ -101,27 +101,29 @@ Scene 根节点可选保存 `quest_label`，紧接 `scene`，内容是完整的 
 
 规格及验收记录位于 `.scratch/scene-quest-entry-field-20261026/`。构建通过与底栏实际播放验收分别记录。
 
-## 3. RVA、字段偏移与对象关系
+## 3. 运行时布局与对象关系
 
 ### 3.1 如何读偏移
 
-函数 RVA 相对于加载后的 `libil2cpp.so` 基址；字段 offset 相对于某个对象。数组下标、列号、结构步长和函数地址属于不同概念。
+快照中的方法入口已经是当前进程的绝对地址；字段 offset 相对于所属对象，值类型字段使用核验后的去装箱偏移。数组下标、表列名、结构步长和函数地址分别解释。
 
 ```text
-函数地址 = il2cpp_base + RVA
+函数地址 = 运行时快照中的绝对入口
 object + field -> 读取该字段中的指针，再进入目标对象
 object + field => 直接读取该字段的值
 ```
 
-`Il2CppString.Chars` 是对象内部 UTF-16 数据的起始地址，不再解引用指针；字符串 Length 是 UTF-16 code unit 数量，不是 UTF-8 字节数。
+字符串长度与字符地址通过 IL2CPP 导出读取；长度仍以 UTF-16 code unit 计，不是 UTF-8 字节数。数组长度同样来自导出，首元素位置与元素步长来自运行时核验。
 
 ```cpp
-// 示意：调用前仍需满足对象生命周期、索引及长度约束。
-const auto& layout = g_runtime_config.layout;
+// 示意：对象生命周期与索引边界仍由当前调用路径保证。
+const auto& layout = het::runtime::Snapshot().layout;
 void* row = read_ptr(cmd, layout.adv_command.row_data);
+const int column = FindStoryTextColumn(cmd);
+if (column < 0) return;
 void* strings = read_ptr(row, layout.string_grid_row.strings);
 void* raw = read_ptr(strings, layout.il2cpp_array.first_element
-    + layout.text_columns.raw * layout.il2cpp_array.pointer_size);
+    + column * layout.il2cpp_array.pointer_size);
 std::string text = read_il2cpp_string(raw);
 ```
 
@@ -157,58 +159,23 @@ FindScenarioData(entry_label)
 
 | 命令 | 数据路径与用途 |
 | --- | --- |
-| `Text` | `RowData.Strings[TextColumns.Raw]` 取原文；官方译文从当前行所属表的表头按语言名称即时查找列号 |
+| `Text` | 从当前行所属表即时查找 `Text` 列；官方译文按同一表头的语言名称查列 |
 | `Character` | `CharacterInfo -> NameText` 取显示说话人，不从素材/立绘列猜名字 |
 | `CharacterOff` | 清空当前说话人；空说话人表示旁白 |
 | `Selection` | RowData 取选项文本，`JumpLabel` 关联后续 label |
-| `Jump` | `JumpLabel` 取目标，RowData 的 `ConditionColumn` 取条件；非空条件参与 If 结构 |
+| `Jump` | `JumpLabel` 取目标，当前表的 `Arg2` 取条件；缺 `Arg2` 表示无条件，表头不可读则失败 |
 
 当前解析器也识别 `JumpRandom`、`JumpSubroutine` 类型并尝试读取跳转信息。这只是现有解析分支，不证明它能预测随机目标、恢复完整子程序调用图或访问当前 scenario 之外的指针集。
 
-说话人随页内命令顺序更新，不能只检查首条命令。`AdvCommandText.IndexPageData` 不是 `CommandList` 下标；调试 Hook 需要比较命令对象与 `self` 找到实际位置。
+每条命令都按当前表查列，不跨命令复用列位；表头不可读或缺 `Text` 会放弃整次解析。说话人随页内命令顺序更新，不能只检查首条命令。`AdvCommandText.IndexPageData` 不是 `CommandList` 下标；调试 Hook 需要比较命令对象与 `self` 找到实际位置。
 
-### 3.4 当前配置快照
+### 3.4 快照与归档证据
 
-下表保留 `GameVersion=5.19.0` 时的配置快照；最新数值以 [runtime.json](../app/src/main/assets/runtime.json) 为准。[构建配置](../app/build.gradle.kts) 当前仅包含 `arm64-v8a`。这些表不是本次设备验证结果。`ChoiceBack.BuildId` 只绑定该组件使用的目标库，不能仅凭版本字符串确认其他 RVA 或 Layout 适用于另一个二进制或 ABI。
-
-| RVA 配置项 | 值 |
-| --- | --- |
-| `RVA_FindScenarioData` | `0x2191D7C` |
-| `RVA_InitBase` | `0x217E574` |
-| `RVA_InitText` | `0x2187428` |
-| `RVA_PageTextChange` | `0x21CB71C` |
-| `RVA_AddSelection` | `0x21CE054` |
-| `RVA_ShowSelection` | `0x21CE47C` |
-| `RVA_RemakeText` | `0x21C85A4` |
-| `RVA_UguiSelectionInit` | `0x21E703C` |
-| `RVA_UguiSelectionClearAll` | `0x21E7484` |
-| `RVA_UiTextSetText` | `0x47D1B60` |
-
-除特别说明外，字段值均为对象内字节偏移。`TextColumns` 与 `ConditionColumn` 是列号；`PointerSize` 和 `DictionaryEntry.Size` 是步长。`AdvCommandCharacter.NameText` 相对于 CharacterInfo 对象。
-
-| Layout 分组 | 字段和值 |
-| --- | --- |
-| `Il2CppString` | `Length=0x10`；`Chars=0x14` |
-| `Il2CppArray` | `Length=0x18`；`FirstElement=0x20`；`PointerSize=8` |
-| `Il2CppList` | `Items=0x10`；`Size=0x18` |
-| `AdvPage` | `CurrentData=0x88`；`Engine=0xD0` |
-| `AdvEngine` | `SelectionManager=0x48` |
-| `AdvSelectionManager` | `Selections=0x28`；`IsShowing=0x38` |
-| `AdvSelection` | `Text=0x18`；`RowData=0x58` |
-| `AdvUguiSelection` | `Text=0x20`；`Data=0x28` |
-| `AdvScenarioPageData` | `CommandList=0x10`；`TextDataList=0x18`；`ScenarioLabelData=0x20`；`PageNo=0x38`；`MessageWindowName=0x40` |
-| `ScenarioLabelData` | `PageDataList=0x10`；`ScenarioLabel=0x18`；`Next=0x20`；`CommandList=0x28`；`ScenarioLabelCommand=0x30` |
-| `AdvScenarioData` | `Name=0x10`；`JumpDataList=0x28`；`ScenarioLabels=0x30` |
-| `Il2CppDictionary` | `Entries=0x18`；`Count=0x20` |
-| `DictionaryEntry` | `HashCode=0x00`；`Key=0x08`；`Value=0x10`；`Size=0x18` |
-| `AdvCommand` | `RowData=0x10`；`Type=0x20` |
-| `StringGridRow` | `RowIndex=0x18`；`Strings=0x20` |
-| `AdvCommandCharacter` | `CharacterInfo=0x38`；`NameText=0x18` |
-| `AdvCommandSelection` | `JumpLabel=0x38` |
-| `AdvCommandJump` | `JumpLabel=0x38`；`ExpressionParser=0x40`；`ConditionColumn=2` |
-| `TextColumns` | 仅保留 `Raw=8`，用于原文提取和回写；官方语言列按当前表头名称即时查找 |
+历史 Housamo 5.19.0 数字表保存在 `d5b8f740` 的 `docs/game-layer-development.md`，原节标题为“3.4 当前配置快照”。这些数字不再作为当前生产取址来源。当前方法、字段、枚举和容器值来自实际加载镜像，启动日志用于关联解析结果与目标包体；构建通过、归档对照和真实运行分别记录。
 
 ## 4. 从捕获到翻译请求
+
+新 Scene 与翻译请求省略 `game_version`；带该字段的历史 Scene 原样读取、同步和导入，不为移除版本字段批量改写文件或语言待处理结构哈希。
 
 ```text
 FindScenarioData 返回
@@ -286,7 +253,7 @@ Binder/JNI 收到 patch 后只提交回写事件。当前生产实现通过 `il2
 ```text
 QuestWriteBlock（Scene、目标语言、OrderKey 与替换文本）
   -> 查 QuestTargetSet
-  -> 定位 page -> CommandList[cmd_index] -> RowData.Strings[Raw]
+  -> 定位 page -> CommandList[cmd_index] -> 当前表的 Text 列 -> RowData.Strings[column]
   -> il2cpp_string_new 创建托管字符串
   -> GC write barrier 替换 raw 引用
   -> 如果影响当前 Text 页：RemakeText
@@ -316,9 +283,9 @@ raw 写入后若 Selection 刷新不完整，当前代码记录警告，不把�
 
 游戏私有输出、HET 对应文件、PageRec 按 Scene 导出及游戏原生缓存的区别见 [HET 与游戏层文件结构](file-layout.md)。
 
-运行时资源检查见 [RuntimeResourceUpdater.java](../app/src/main/java/com/quarty/housamoembedtrans/storage/config/RuntimeResourceUpdater.java)。HET 应用开启及手动点击资源版本时，读取主仓库 `runtime.json`，先要求远端 `GameVersion` 匹配已安装游戏，再在配置锁内比较当前本地与远端规范化 JSON 的 SHA-256；hash 不同或本地覆盖无效时原子更新。对象键递归排序，数组保持原序，格式空白不参与 hash。版本一致只是配置准入条件，不代替对新二进制的 RVA 验证。
+离线运行时资源更新链已删除。应用前台 START 由 Application 持有的生命周期回调触发，主页直接显示 PackageManager 的游戏版本。ConfigStore 初始化清理旧 runtime.json、.new、.bak；离线诊断准备工具要求显式输入历史资源，不从已删除的资产取默认值。
 
-OBB 走独立的 [GameObbPort.java](../app/src/main/java/com/quarty/housamoembedtrans/bridge/GameObbPort.java) 与 `IGameObbPort`。游戏端负责自己的 OBB 目录操作，HET 负责版本匹配和下载。首页游戏更新允许 HET 固定目标 Release，在旧游戏中预写目标 OBB，再走系统确认覆盖 APK；发送端核验目标资产、当前安装身份及同名资源兼容性，接收端协议不变。APK 更新成功后 HET 才提交匹配的 runtime，旧游戏端口不跨安装复用。OBB 资源就绪、Native Hook 安装成功、Scene 捕获成功要分别判断，不能以“服务已连接”证明游戏已完成加载。
+OBB 走独立的 [GameObbPort.java](../app/src/main/java/com/quarty/housamoembedtrans/bridge/GameObbPort.java) 与 `IGameObbPort`。游戏端负责自己的 OBB 目录操作，HET 负责版本匹配和下载。首页游戏更新允许 HET 固定目标 Release，在旧游戏中预写目标 OBB，再走系统确认覆盖 APK；发送端核验目标资产、当前安装身份及同名资源兼容性，接收端协议不变。APK 更新成功后仍核验实际安装身份和 OBB 就绪状态，随后完成更新；旧游戏端口不跨安装复用。旧 RUNTIME 计划通过同样条件后清理持久化记录，LAH 的更新界面和安装回调入口继续禁用。OBB 资源就绪、Native Hook 安装成功、Scene 捕获成功要分别判断，不能以“服务已连接”证明游戏已完成加载。
 
 ## 8. 调试与版本维护
 
@@ -338,8 +305,8 @@ Native 日志 tag 为 `HousamoTrans`，游戏 Java 也使用对应前缀。Appli
 升级游戏版本时：
 
 1. 记录版本名、版本码、ABI、实际 `libil2cpp.so` 哈希或 build ID，以及入口定位依据。
-2. 核对函数签名、RVA 和对象字段类型；尤其不要把单字节布尔按 int 读取。
-3. 在 `runtime.json` 更新配置；新增字段同时核对 Java 配置检查、Native 解析与使用方。
+2. 对照快照核对精确方法签名、对象字段类型、闭合容器与枚举；尤其不要把单字节布尔按 int 读取。
+3. 若声明或指令形态改变，在运行时解析器及其直接消费者中更新对应契约，保留未知形态拒绝和全批门禁；不添加包体地址兜底。
 4. 分别验证捕获、分支顺序、已译文复用、局部回写、当前 Text/Selection 刷新和重进剧情。
 5. 将编译结果与设备运行记录分开保存。其他 ABI、进后台、场景重载后的对象生命周期需要各自证据。
 
@@ -351,6 +318,6 @@ Native 日志 tag 为 `HousamoTrans`，游戏 Java 也使用对应前缀。Appli
 
 历史脚本使用 `AdvPage.LateUpdate` 消费待执行操作，当前生产实现使用 `UnitySynchronizationContext.ExecuteTasks`。历史探针中的预检、回读、回滚与跨版本 fixture 保护不应直接视为现有 QuestWriter 的全部行为。原文没有记录 restore 成功事件，不能把恢复流程列为已经运行验证。
 
-原文提到的 `AdvPage +0x90 TextData`、`+0x98 CurrentCommand`、`+0xA8 CharacterInfo` 作为历史线索保留；它们不在当前 `Layout.AdvPage` 配置中，未经目标版本核验不得据此新增生产读取。
+原文提到的 `AdvPage +0x90 TextData`、`+0x98 CurrentCommand`、`+0xA8 CharacterInfo` 作为历史线索保留；它们不在当前快照的 AdvPage 字段集合中，未经目标版本核验不得据此新增生产读取。
 
 整理本文时只做了文档与当前源码、配置的静态核对，没有执行构建、API 调用或设备测试。
