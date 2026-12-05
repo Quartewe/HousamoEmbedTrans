@@ -620,9 +620,6 @@ bool EncodeCapturedScene(
     if (scene.target_lang.empty()) {
         return Fail(error, "target language is empty");
     }
-    if (g_runtime_config.game_version.empty()) {
-        return Fail(error, "game version is empty");
-    }
 
     rapidjson::Document local;
     rapidjson::Document api;
@@ -644,11 +641,6 @@ bool EncodeCapturedScene(
     if (!proof.original_hash.empty() && proof.original_hash != proof.captured_hash) {
         local.AddMember("continuation_source", SourceProofJson(proof, local_allocator), local_allocator);
     }
-    AddSharedMember(
-        &local,
-        &api,
-        "game_version",
-        JsonString(g_runtime_config.game_version, local_allocator));
     AddSharedMember(
         &local,
         &api,

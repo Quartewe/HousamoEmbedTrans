@@ -40,7 +40,6 @@ public final class SceneTranslationRequestBuilder {
 
         JSONObject request = new JSONObject();
         request.put("scene", requireNonBlankString(scene, "scene"));
-        request.put("game_version", requireNonBlankString(scene, "game_version"));
         request.put("raw_lang", requireNonBlankString(scene, "raw_lang"));
         copyRequiredMember(scene, request, "character", JSONObject.class);
         copyRequiredMember(scene, request, "mentioned_characters", JSONArray.class);

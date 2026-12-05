@@ -449,12 +449,9 @@ bool BuildRequestFromExistingScene(
     }
 
     std::string scene_name;
-    std::string game_version;
     std::string raw_lang;
     if (!ReadRequiredString(scene, "scene", &scene_name)
         || !scene_identity::IsValid(scene_name)
-        || !ReadRequiredString(scene, "game_version", &game_version)
-        || game_version.empty()
         || !ReadRequiredString(scene, "raw_lang", &raw_lang)
         || raw_lang.empty()) {
         return Fail(error, "scene identity fields are invalid");
@@ -496,7 +493,6 @@ bool BuildRequestFromExistingScene(
     api.SetObject();
     Allocator& allocator = api.GetAllocator();
     api.AddMember("scene", JsonString(scene_name, allocator), allocator);
-    api.AddMember("game_version", JsonString(game_version, allocator), allocator);
     api.AddMember("raw_lang", JsonString(raw_lang, allocator), allocator);
     if (!CopyRequiredMember(
             scene,

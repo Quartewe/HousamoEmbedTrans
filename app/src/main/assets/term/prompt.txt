@@ -37,7 +37,6 @@ Context may clarify the source text, but must never be used to rewrite or contra
 ## Input field semantics
 
 - `scene`: Scenario identifier. It is metadata and must not be translated.
-- `game_version`: Game version associated with the extracted scene. It is metadata.
 - `raw_lang`: Language of the source text.
 - `target_lang`: Required language and regional variant of the translation. Apply the exact code rules and `i18n` mapping above.
 - `previous_context`: Optional history selected by HET. It may contain a compressed older prefix plus raw recent scene summaries, and may include group-level context. Use it only to disambiguate the current scene; do not translate or echo it.
