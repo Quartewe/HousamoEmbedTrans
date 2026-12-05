@@ -34,7 +34,6 @@ public final class UserConfigProvider extends ContentProvider {
 
     private static final String TAG = "HET.UserFiles";
     private static final int CONFIG = 1;
-    private static final int RUNTIME = 2;
     private static final int CHARDICT = 3;
     private static final int GAMETERMS = 4;
     private static final int SCENE = 5;
@@ -46,11 +45,6 @@ public final class UserConfigProvider extends ContentProvider {
             HetBridgeContract.USER_FILES_AUTHORITY,
             ConfigStore.CONFIG_FILE_NAME,
             CONFIG
-        );
-        URI_MATCHER.addURI(
-            HetBridgeContract.USER_FILES_AUTHORITY,
-            ConfigStore.RUNTIME_FILE_NAME,
-            RUNTIME
         );
         URI_MATCHER.addURI(
             HetBridgeContract.USER_FILES_AUTHORITY,
@@ -217,8 +211,6 @@ public final class UserConfigProvider extends ContentProvider {
         switch (URI_MATCHER.match(uri)) {
             case CONFIG:
                 return ConfigStore.CONFIG_FILE_NAME;
-            case RUNTIME:
-                return ConfigStore.RUNTIME_FILE_NAME;
             case CHARDICT:
                 return ConfigStore.CHARDICT_FILE_NAME;
             case GAMETERMS:

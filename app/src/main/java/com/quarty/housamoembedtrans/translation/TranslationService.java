@@ -164,14 +164,6 @@ public final class TranslationService extends Service {
         return owner == null ? null : owner.gameChoiceRequests.getPosition();
     }
 
-    /** Main-thread entry used after a runtime resource commit. Does not start a service. */
-    public static void announceOnlineIfRunning() {
-        TranslationService owner = notificationChoiceBackOwner;
-        if (owner != null && owner.foregroundStarted) {
-            owner.announceOnline();
-        }
-    }
-
     private void announceOnline() {
         sendBroadcast(new Intent(HetBridgeContract.ACTION_TRANSLATION_SERVICE_ONLINE)
             .setPackage(HetBridgeContract.TARGET_PACKAGE)

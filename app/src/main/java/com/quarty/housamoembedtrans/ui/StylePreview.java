@@ -191,8 +191,6 @@ public final class StylePreview {
             if (KIND_HOME.equals(kind)) return new JSONObject()
                 .put("app_version", "1.0")
                 .put("latest_app_version", "1.1")
-                .put("resource_version", "1")
-                .put("resource_update_available", true)
                 .put("game_version", "5.0.0")
                 .put("target_language", "zh-cn")
                 .put("runtime", sampleSceneSync().getJSONObject("runtime"));

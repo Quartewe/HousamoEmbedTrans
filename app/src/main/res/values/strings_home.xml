@@ -33,16 +33,11 @@
     <string name="home_conflicts_none">No pending conflicts</string>
 
     <string name="home_info_app_version">App version</string>
-    <string name="home_info_resource_version">Resource version</string>
     <string name="home_info_game_version">Game version</string>
     <string name="home_info_target_language">Target language</string>
     <string name="home_unknown">Unknown</string>
-    <string name="home_resource_version_unknown">Version not provided</string>
     <string name="home_app_version_pair">%1$s → %2$s</string>
-    <string name="home_resource_version_preview_update">v%1$s · update available (preview)</string>
-    <string name="home_resource_version_preview_current">v%1$s (preview)</string>
 
     <string name="home_github_title">GitHub</string>
     <string name="home_github_content_description">Open the HousamoEmbedTrans GitHub repository</string>
-    <string name="home_resource_checking">Checking RVA resource version…</string>
 </resources>

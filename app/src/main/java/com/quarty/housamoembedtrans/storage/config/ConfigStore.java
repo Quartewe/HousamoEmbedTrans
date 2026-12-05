@@ -19,10 +19,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.Set;
 
@@ -34,7 +30,6 @@ import java.util.Set;
 public final class ConfigStore {
 
     public static final String CONFIG_FILE_NAME = "config.json";
-    public static final String RUNTIME_FILE_NAME = "runtime.json";
     public static final String CHARDICT_FILE_NAME = "chardict.json";
     public static final String GAMETERMS_FILE_NAME = "gameterms.json";
     public static final int DEFAULT_NETWORK_RETRY_COUNT = 1;
@@ -172,6 +167,12 @@ public final class ConfigStore {
     public ConfigStore(Context context) {
         Context appContext = context.getApplicationContext();
         this.context = appContext != null ? appContext : context;
+        // Remove the retired override and AtomicFile's .new/.bak companions.
+        for (String name : new String[] {"runtime.json", "runtime.json.new", "runtime.json.bak"}) {
+            try {
+                new File(this.context.getFilesDir(), name).delete();
+            } catch (SecurityException ignored) { }
+        }
         this.pendingProcessStore = new PendingProcessStore(this.context);
         this.recoveryGate = ManagementImportRecoveryGate.forFilesRoot(
             this.context.getFilesDir()
@@ -388,59 +389,6 @@ public final class ConfigStore {
                 context.getContentResolver().notifyChange(StoryContinuationSettings.configUri(), null);
             }
         }
-    }
-
-    /** Applies a matching remote runtime only while local resources still need an update. */
-    public boolean updateRuntimeForGame(JSONObject runtime, String gameVersion) throws Exception {
-        synchronized (CONFIG_ACCESS_LOCK) {
-            validateRuntime(runtime);
-            if (!gameVersion.equals(runtime.getString("GameVersion").trim())) {
-                throw new IOException("远程 RVA 资源版本与游戏版本不一致");
-            }
-            JsonLoadResult current = loadJson(RUNTIME_FILE_NAME);
-            if (!current.invalidUserOverride
-                && Arrays.equals(runtimeHash(current.json), runtimeHash(runtime))) {
-                return false;
-            }
-            writeJsonUnrestricted(getUserFile(RUNTIME_FILE_NAME), RUNTIME_FILE_NAME, runtime);
-            return true;
-        }
-    }
-
-    /** Formatting and object-key order do not change resource identity. */
-    private static byte[] runtimeHash(JSONObject runtime) throws Exception {
-        return MessageDigest.getInstance("SHA-256").digest(
-            canonicalRuntimeJson(runtime).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static String canonicalRuntimeJson(Object value) throws Exception {
-        if (value instanceof JSONObject) {
-            JSONObject object = (JSONObject) value;
-            ArrayList<String> keys = new ArrayList<>();
-            Iterator<String> iterator = object.keys();
-            while (iterator.hasNext()) keys.add(iterator.next());
-            Collections.sort(keys);
-            StringBuilder result = new StringBuilder("{");
-            for (String key : keys) {
-                if (result.length() > 1) result.append(',');
-                result.append(JSONObject.quote(key)).append(':')
-                    .append(canonicalRuntimeJson(object.get(key)));
-            }
-            return result.append('}').toString();
-        }
-        if (value instanceof JSONArray) {
-            JSONArray array = (JSONArray) value;
-            StringBuilder result = new StringBuilder("[");
-            for (int index = 0; index < array.length(); index++) {
-                if (index > 0) result.append(',');
-                result.append(canonicalRuntimeJson(array.get(index)));
-            }
-            return result.append(']').toString();
-        }
-        if (value == null || value == JSONObject.NULL) return "null";
-        if (value instanceof String) return JSONObject.quote((String) value);
-        if (value instanceof Number) return JSONObject.numberToString((Number) value);
-        return String.valueOf(value);
     }
 
     /** Result of merging one prevalidated batch into the current dictionary. */
@@ -1014,8 +962,6 @@ public final class ConfigStore {
     private static void validateResource(String name, JSONObject json) throws Exception {
         if (CONFIG_FILE_NAME.equals(name)) {
             validateConfig(json);
-        } else if (RUNTIME_FILE_NAME.equals(name)) {
-            validateRuntime(json);
         } else if (CHARDICT_FILE_NAME.equals(name)) {
             validateCharacterDictionary(json);
         } else if (GAMETERMS_FILE_NAME.equals(name)) {
@@ -1197,15 +1143,6 @@ public final class ConfigStore {
                 "CharacterWeight.TextLowScore must be >= TextMentionedScore"
             );
         }
-    }
-
-    public static void validateRuntime(JSONObject config) throws Exception {
-        requireNonEmptyString(config, "GameVersion", "runtime");
-
-        JSONObject runtime = config.getJSONObject("RuntimeConfigs");
-        runtime.getJSONObject("RVA");
-        runtime.getJSONObject("Layout");
-        ChoiceBackConfig.validate(runtime.getJSONObject("ChoiceBack"));
     }
 
     private JSONObject normalizeResource(String name, JSONObject json) throws Exception {
@@ -1820,7 +1757,6 @@ public final class ConfigStore {
 
     private static void requireSupportedName(String name) {
         if (!CONFIG_FILE_NAME.equals(name)
-            && !RUNTIME_FILE_NAME.equals(name)
             && !CHARDICT_FILE_NAME.equals(name)
             && !GAMETERMS_FILE_NAME.equals(name)) {
             throw new IllegalArgumentException("unsupported module resource: " + name);

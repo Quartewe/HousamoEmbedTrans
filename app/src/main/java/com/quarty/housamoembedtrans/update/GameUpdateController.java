@@ -12,8 +12,6 @@ import android.util.AtomicFile;
 
 import com.quarty.housamoembedtrans.bridge.TranslationJobControlClient;
 import com.quarty.housamoembedtrans.logging.Log;
-import com.quarty.housamoembedtrans.storage.config.ConfigStore;
-import com.quarty.housamoembedtrans.translation.TranslationService;
 import com.quarty.housamoembedtrans.translation.IGameObbPort;
 import com.quarty.housamoembedtrans.util.IoUtils;
 
@@ -35,16 +33,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Owns one user-requested update. Plan, files and installer callbacks are serialized on worker.
  * Activities subscribe on main and never own the operation. No translation queue or game state is used.
- * Durable boundaries: prepared plan -> OBB published -> session recorded -> commit -> runtime saved.
+ * Durable boundaries: prepared plan -> OBB published -> session recorded -> commit -> completion.
  */
 public final class GameUpdateController {
     public enum Phase { CHECKING, READY, DOWNLOADING, WRITING_OBB, INSTALLING, CONFIRM_INSTALL,
-        READY_INSTALL, RUNTIME, COMPLETE, ERROR, NEED_GAME, SIGNATURE, PERMISSION, CANCELED }
+        READY_INSTALL, COMPLETE, ERROR, NEED_GAME, SIGNATURE, PERMISSION, CANCELED }
 
     public static final class Snapshot {
         public final Phase phase;
         public final String source, target, detail;
-        public final boolean upgrade, patched, busy, hasPlan, runtimePending;
+        public final boolean upgrade, patched, busy, hasPlan;
         public final long received, total, downloadSize;
         public final int session;
         Snapshot(Phase phase, String detail, JSONObject plan, boolean busy, long received, long total) {
@@ -54,7 +52,6 @@ public final class GameUpdateController {
             this.received = received;
             this.total = total;
             hasPlan = plan != null;
-            runtimePending = plan != null && "RUNTIME".equals(plan.optString("phase"));
             JSONObject original = plan == null ? null : plan.optJSONObject("source");
             source = original == null ? "" : original.optString("version");
             target = plan == null ? "" : plan.optString("version");
@@ -87,6 +84,8 @@ public final class GameUpdateController {
     private volatile Snapshot snapshot = new Snapshot(Phase.CHECKING, "正在读取游戏更新状态…", null, false, -1, -1);
     // The following fields are worker-owned, except confirmation which is handed off on main.
     private JSONObject plan;
+    // A migrated completion keeps its display details after its durable record is removed.
+    private boolean completionOnly;
     private boolean loaded;
     private volatile Intent confirmation;
 
@@ -116,8 +115,9 @@ public final class GameUpdateController {
             try {
                 load();
                 if (plan != null && "COMPLETE".equals(plan.optString("phase"))) {
-                    record.delete();
+                    if (!completionOnly) record.delete();
                     plan = null;
+                    completionOnly = false;
                     publish(Phase.CHECKING, "正在读取游戏更新状态…");
                 }
             } catch (Exception error) { failed(error); }
@@ -129,11 +129,21 @@ public final class GameUpdateController {
             load();
             if (plan != null && plan.optInt("session", -1) >= 0
                 && installer().getSessionInfo(plan.getInt("session")) != null) {
-                throw new IOException("已有安装会话，请先完成或取消系统安装");
+                if (!"RUNTIME".equals(plan.optString("phase"))) {
+                    throw new IOException("已有安装会话，请先完成或取消系统安装");
+                }
+                // Rechecking explicitly replaces the retired runtime plan.
+                int session = plan.getInt("session");
+                installer().abandonSession(session);
+                if (installer().getSessionInfo(session) != null) {
+                    throw new IOException("旧安装会话尚未结束，请再次重新检查");
+                }
+                confirmation = null;
             }
             publish(Phase.CHECKING, "正在检查游戏版本与配套资源…");
             JSONObject next = resources.discover(repairCurrent);
             plan = next;
+            completionOnly = false;
             save();
             clearUnusedDownloads();
             ready();
@@ -143,15 +153,16 @@ public final class GameUpdateController {
     public void continueUpdate() {
         submit(resources -> {
             load();
-            if (plan == null) { restore(resources); return; }
-            if (targetInstalled(resources) && plan.optBoolean("obbReady")) { finishRuntime(resources); return; }
+            if (plan == null || completionOnly) { restore(resources); return; }
+            if (restoreLegacyRuntime(resources)) return;
+            if (targetInstalled(resources) && plan.optBoolean("obbReady")) { finishUpdate(resources); return; }
             if (!resources.matches(plan.getJSONObject("source"))) throw new IOException("游戏安装已变化，请重新检查更新");
             if (plan.optBoolean("upgrade") && !context.getPackageManager().canRequestPackageInstalls()) {
                 publish(Phase.PERMISSION, "请允许 HET 安装应用，返回后继续。");
                 return;
             }
             if (!plan.optBoolean("obbReady")) prepare(resources);
-            if (plan.getBoolean("upgrade")) install(resources); else finishRuntime(resources);
+            if (plan.getBoolean("upgrade")) install(resources); else finishUpdate(resources);
         });
     }
 
@@ -190,6 +201,7 @@ public final class GameUpdateController {
     }
 
     private void save() throws Exception {
+        if (completionOnly) return;
         FileOutputStream output = null;
         try {
             output = record.startWrite();
@@ -203,6 +215,10 @@ public final class GameUpdateController {
 
     private void restore(GameUpdateResources resources) throws Exception {
         load();
+        if (completionOnly) {
+            publish(Phase.COMPLETE, completionMessage());
+            return;
+        }
         if (plan == null) {
             publish(Phase.CHECKING, "正在检查游戏版本与配套资源…");
             plan = resources.discover(false);
@@ -210,11 +226,12 @@ public final class GameUpdateController {
             ready();
             return;
         }
+        if (restoreLegacyRuntime(resources)) return;
         if (plan.optBoolean("obbReady") && targetInstalled(resources)) {
             if ("COMPLETE".equals(plan.optString("phase"))) {
                 publish(Phase.COMPLETE, completionMessage());
             } else {
-                finishRuntime(resources);
+                finishUpdate(resources);
             }
             return;
         }
@@ -237,11 +254,24 @@ public final class GameUpdateController {
         }
     }
 
+    /** Old post-install plans cannot return to download/install if their identity changed. */
+    private boolean restoreLegacyRuntime(GameUpdateResources resources) throws Exception {
+        if (!"RUNTIME".equals(plan.optString("phase"))) return false;
+        if (!plan.optBoolean("obbReady")) {
+            publish(Phase.ERROR, "OBB 尚未就绪，请重新检查更新。");
+        } else if (!targetInstalled(resources)) {
+            publish(Phase.ERROR, "游戏安装已变化，请重新检查更新。");
+        } else {
+            finishUpdate(resources);
+        }
+        return true;
+    }
+
     private void ready() {
         boolean upgrade = plan.optBoolean("upgrade");
         publish(Phase.READY, upgrade ? "资源准备完成后，将打开系统安装界面。下载后校验 APK 签名。"
-            : plan.optBoolean("patched") ? "检查当前版本 OBB，并匹配运行时资源。"
-            : "原版游戏通过应用商店更新；这里可以补齐当前版本 OBB 和运行时资源。");
+            : plan.optBoolean("patched") ? "检查并补齐当前版本 OBB。"
+            : "原版游戏通过应用商店更新；这里可以补齐当前版本 OBB。");
     }
 
     private void prepare(GameUpdateResources resources) throws Exception {
@@ -252,10 +282,6 @@ public final class GameUpdateController {
             resources.requireConnected(port, plan.getJSONObject("source"));
             java.util.ArrayList<String> existing = port.inspect().getStringArrayList("files");
             if (existing == null) throw new IOException("游戏未返回 OBB 文件列表");
-            publish(Phase.DOWNLOADING, "正在准备匹配的运行时资源…");
-            // Save the exact runtime selected for this target before touching game resources.
-            if (!plan.has("runtime")) plan.put("runtime", resources.prepareRuntime(plan.getString("version")));
-            save();
             JSONArray assets = plan.getJSONArray("assets");
             // Validate the APK before spending time on OBB downloads or publishing anything to the game.
             for (int pass = 0; pass < 2; pass++) for (int i = 0; i < assets.length(); i++) {
@@ -332,6 +358,7 @@ public final class GameUpdateController {
                 if (plan == null || intent.getData() == null) return;
                 int id = Integer.parseInt(intent.getData().getLastPathSegment());
                 if (id != plan.optInt("session", -1)) return;
+                if (completionOnly || restoreLegacyRuntime(resources)) return;
                 int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     Intent next = intent.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -342,9 +369,7 @@ public final class GameUpdateController {
                     publish(Phase.CONFIRM_INSTALL, "请在系统界面确认更新游戏。");
                 } else if (status == PackageInstaller.STATUS_SUCCESS) {
                     if (!targetInstalled(resources)) throw new IOException("安装回调成功，但游戏身份与目标版本不一致");
-                    plan.put("session", -1).put("phase", "RUNTIME");
-                    save();
-                    finishRuntime(resources);
+                    finishUpdate(resources);
                 } else {
                     confirmation = null;
                     plan.put("session", -1).put("phase", "READY_INSTALL");
@@ -363,23 +388,33 @@ public final class GameUpdateController {
         return resources.matches(plan.getJSONObject("source"));
     }
 
-    private void finishRuntime(GameUpdateResources resources) throws Exception {
-        publish(Phase.RUNTIME, "正在匹配运行时资源…");
+    private void finishUpdate(GameUpdateResources resources) throws Exception {
+        if (!plan.optBoolean("obbReady")) throw new IOException("OBB 尚未就绪，请重新检查更新");
         if (!targetInstalled(resources)) throw new IOException("当前游戏与目标安装信息不一致");
-        if (!plan.has("runtime")) plan.put("runtime", resources.prepareRuntime(plan.getString("version")));
-        plan.put("phase", "RUNTIME");
-        save();
-        new ConfigStore(context).updateRuntimeForGame(plan.getJSONObject("runtime"), plan.getString("version"));
-        if (!targetInstalled(resources)) throw new IOException("保存运行时资源期间游戏版本发生变化，请重新检查");
-        main.post(TranslationService::announceOnlineIfRunning);
+        boolean legacyRuntime = "RUNTIME".equals(plan.optString("phase"));
+        if (legacyRuntime) {
+            // Keep RUNTIME durable until cleanup, so an interrupted migration is checked again.
+            clearDownloadedAssets();
+            record.delete();
+            if (record.getBaseFile().exists()
+                || new File(directory, "state.json.new").exists()
+                || new File(directory, "state.json.bak").exists()) {
+                throw new IOException("旧更新记录清理失败，请重试");
+            }
+            completionOnly = true;
+        }
+        plan.remove("runtime");
         plan.put("phase", "COMPLETE").put("session", -1);
-        save();
-        clearDownloadedAssets();
+        if (!legacyRuntime) {
+            save();
+            clearDownloadedAssets();
+        }
+        // The in-memory plan retains the completion details until the Activity dismisses them.
         publish(Phase.COMPLETE, completionMessage());
     }
 
     private String completionMessage() {
-        return "游戏、OBB 与运行时资源已就绪。请完全退出并重新启动游戏。\n下载文件已校验 SHA-256；游戏目录中的已有 OBB 仅检查是否存在。";
+        return "游戏与 OBB 已就绪。请完全退出并重新启动游戏。\n下载文件已校验 SHA-256；游戏目录中的已有 OBB 仅检查是否存在。";
     }
 
     private void failed(Exception error) {
@@ -389,11 +424,8 @@ public final class GameUpdateController {
             : error instanceof java.io.InterruptedIOException ? Phase.CANCELED : Phase.ERROR;
         String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
         if (error instanceof android.content.pm.PackageManager.NameNotFoundException) message = "尚未安装游戏，请先安装游戏并启用 HET 模块。";
-        if (plan != null && "RUNTIME".equals(plan.optString("phase"))) {
-            message = "游戏和 OBB 已就绪，运行时资源尚未完成：" + message;
-        }
         try {
-            if (plan != null) {
+            if (plan != null && !completionOnly) {
                 plan.put("error", message);
                 if (phase == Phase.SIGNATURE) plan.put("phase", "SIGNATURE");
                 save();

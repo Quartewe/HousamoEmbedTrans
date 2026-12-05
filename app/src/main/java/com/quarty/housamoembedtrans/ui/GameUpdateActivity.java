@@ -24,7 +24,7 @@ public final class GameUpdateActivity extends AppCompatActivity {
     private GameUpdateController controller;
     private AlertDialog dialog;
     private TextView heading, versions, detail, progressLabel;
-    private final TextView[] steps = new TextView[4];
+    private final TextView[] steps = new TextView[3];
     private View versionCard, stepList;
     private ProgressBar progress;
     private boolean resumed, returningFromPermission;
@@ -47,7 +47,7 @@ public final class GameUpdateActivity extends AppCompatActivity {
         progressLabel = view.findViewById(R.id.game_update_progress_label);
         stepList = view.findViewById(R.id.game_update_steps);
         int[] ids = {R.id.game_update_step_download, R.id.game_update_step_obb,
-            R.id.game_update_step_apk, R.id.game_update_step_runtime};
+            R.id.game_update_step_apk};
         for (int i = 0; i < ids.length; i++) steps[i] = view.findViewById(ids[i]);
         dialog = new UiMaterialAlertDialogBuilder(this)
             .setTitle(R.string.game_update_title).setView(view)
@@ -101,13 +101,12 @@ public final class GameUpdateActivity extends AppCompatActivity {
             case DOWNLOADING: title = R.string.game_update_preparing; break;
             case WRITING_OBB: title = R.string.game_update_saving_obb; break;
             case INSTALLING: case CONFIRM_INSTALL: case READY_INSTALL: title = R.string.game_update_install; break;
-            case RUNTIME: title = R.string.game_update_finishing; break;
             case COMPLETE: title = R.string.game_update_complete; break;
             case NEED_GAME: title = R.string.game_update_connect; break;
             case SIGNATURE: title = R.string.game_update_signature; break;
             case PERMISSION: title = R.string.game_update_permission; break;
             case CANCELED: title = R.string.game_update_canceled; break;
-            case ERROR: title = s.runtimePending ? R.string.game_update_runtime_pending : R.string.game_update_incomplete; break;
+            case ERROR: title = R.string.game_update_incomplete; break;
         }
         heading.setText(title);
         versionCard.setVisibility(s.hasPlan ? View.VISIBLE : View.GONE);
@@ -116,10 +115,10 @@ public final class GameUpdateActivity extends AppCompatActivity {
         detail.setText(s.detail);
         int step = s.phase == Phase.DOWNLOADING ? 0 : s.phase == Phase.WRITING_OBB ? 1
             : s.phase == Phase.INSTALLING || s.phase == Phase.CONFIRM_INSTALL || s.phase == Phase.READY_INSTALL ? 2
-            : s.phase == Phase.RUNTIME || s.runtimePending ? 3 : s.phase == Phase.COMPLETE ? 4 : -1;
+            : s.phase == Phase.COMPLETE ? 3 : -1;
         stepList.setVisibility(step >= 0 ? View.VISIBLE : View.GONE);
         int[] labels = {R.string.game_update_download_step, R.string.game_update_obb_step,
-            R.string.game_update_apk_step, R.string.game_update_runtime_step};
+            R.string.game_update_apk_step};
         for (int i = 0; i < steps.length; i++) {
             steps[i].setVisibility(i == 2 && !s.upgrade ? View.GONE : View.VISIBLE);
             steps[i].setText((i < step ? "✓  " : i == step ? "●  " : "○  ") + getString(labels[i]));
@@ -139,7 +138,6 @@ public final class GameUpdateActivity extends AppCompatActivity {
             : s.phase == Phase.CONFIRM_INSTALL ? R.string.game_update_confirm
             : s.phase == Phase.INSTALLING ? R.string.game_update_restart_install
             : s.phase == Phase.READY_INSTALL ? R.string.game_update_continue_install
-            : s.runtimePending ? R.string.game_update_retry_runtime
             : s.phase == Phase.ERROR || s.phase == Phase.CANCELED ? R.string.game_update_retry
             : !s.upgrade ? R.string.game_update_repair : R.string.game_update_start;
         TextView positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
