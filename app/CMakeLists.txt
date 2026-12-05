@@ -12,6 +12,7 @@ add_library(housamo_trans SHARED
     src/main/jni/runtime/ilcpp_reader.cpp
     src/main/jni/runtime/quest_writer.cpp
     src/main/jni/runtime/choice_back.cpp
+    src/main/jni/runtime/save_page_caller_scanner.cpp
     src/main/jni/runtime/story_controls.cpp
     src/main/jni/runtime/continuation_player.cpp
     src/main/jni/runtime/continuation_sheet.cpp
