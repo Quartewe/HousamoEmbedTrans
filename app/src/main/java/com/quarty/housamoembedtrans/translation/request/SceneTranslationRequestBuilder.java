@@ -47,13 +47,14 @@ public final class SceneTranslationRequestBuilder {
 
         request.put("protect", buildProtect(scene));
         request.put("target_lang", targetLanguage);
-        request.put(
-            "scene_items",
-            convertItems(
-                requireArray(scene, "scene_items"),
-                new SeqCursor(requireArray(scene, "seq_to_order").length())
-            )
-        );
+        SeqCursor cursor = new SeqCursor(requireArray(scene, "seq_to_order").length());
+        request.put("scene_items", convertItems(requireArray(scene, "scene_items"), cursor));
+        if (cursor.value != cursor.expected) {
+            throw new IllegalArgumentException(
+                "scene item text count " + cursor.value
+                    + " does not match seq_to_order count " + cursor.expected
+            );
+        }
         return toCanonicalBytes(request);
     }
 
@@ -121,12 +122,6 @@ public final class SceneTranslationRequestBuilder {
                         "unknown scene item type " + type
                     );
             }
-        }
-        if (cursor.value != cursor.expected) {
-            throw new IllegalArgumentException(
-                "scene item text count " + cursor.value
-                    + " does not match seq_to_order count " + cursor.expected
-            );
         }
         return output;
     }
