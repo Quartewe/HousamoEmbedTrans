@@ -6,6 +6,7 @@
 #include <algorithm>
 namespace het::utage {
 struct Api {
+    std::string load_error;
     void* handle = nullptr;
     void* (*domain_get)() = nullptr;
     const void** (*domain_get_assemblies)(void*, size_t*) = nullptr;
@@ -48,12 +49,13 @@ struct Api {
     }
     bool Load() {
         handle = shadowhook_dlopen("libil2cpp.so");
-        if (!handle)
+        if (!handle) {
+            load_error = "libil2cpp.so handle unavailable";
             return false;
+        }
 #define LOAD(name)                                                                                           \
     name = reinterpret_cast<decltype(name)>(shadowhook_dlsym(handle, "il2cpp_" #name));                      \
-    if (!name)                                                                                               \
-    return false
+    if (!name) { load_error = "missing il2cpp_" #name; return false; }
         LOAD(domain_get);
         LOAD(domain_get_assemblies);
         LOAD(assembly_get_image);

@@ -1,11 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
-struct ContinuationRvas {
+struct ContinuationAddresses {
     uintptr_t show = 0;
     uintptr_t tap = 0;
     uintptr_t text = 0;
@@ -19,9 +18,8 @@ struct ContinuationRvas {
     uintptr_t move_page = 0;
 };
 
-struct ChoiceBackConfig {
-    std::vector<unsigned char> build_id;
-    std::optional<ContinuationRvas> continuation;
+struct ChoiceBackAddresses {
+    ContinuationAddresses continuation;
     uintptr_t begin_page = 0;
     uintptr_t save_page = 0;
     uintptr_t wait_input = 0;
@@ -40,11 +38,9 @@ struct ChoiceBackConfig {
     int32_t wait_input_br_page = 0;
 };
 
-// The existing UnitySynchronizationContext pump owns initialization and all
-// game state. Binder threads only publish one request to its mailbox.
-// Copies the startup configuration before publishing the Unity pump hook.
-// It remains immutable for the lifetime of the game process.
-void ConfigureChoiceBack(uintptr_t il2cpp_base, const ChoiceBackConfig& config);
+namespace het::runtime { class HookBatch; }
+// Installed only by the single Unity startup transaction.
+bool InstallChoiceBack(het::runtime::HookBatch& batch, std::string& error);
 void PumpChoiceBack();
 
 // Copies the table's declared entry while its owner is on the calling game thread.

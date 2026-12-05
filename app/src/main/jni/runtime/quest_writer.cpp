@@ -50,7 +50,6 @@ namespace {
     using RemakeTextFn = void (*)(void*, void*);
     using UiTextSetTextFn = void (*)(void*, void*, void*);
 
-    void* g_il2cpp_handle = nullptr;
     Il2CppStringNewFn g_string_new = nullptr;
     Il2CppWriteBarrierFn g_write_barrier = nullptr;
     RuntimeInvokeFn g_runtime_invoke = nullptr;
@@ -58,6 +57,8 @@ namespace {
     MethodGetClassFn g_method_get_class = nullptr;
     ClassGetNameFn g_class_get_name = nullptr;
     ClassGetNameFn g_class_get_namespace = nullptr;
+    uint32_t (*g_parameter_count)(const void*) = nullptr;
+    void* (*g_declaring_type)(void*) = nullptr;
     void* g_runtime_invoke_stub = nullptr;
     RemakeTextFn g_remake_text = nullptr;
     UiTextSetTextFn g_ui_text_set_text = nullptr;
@@ -76,7 +77,7 @@ namespace {
             return false;
         }
 
-        const auto& layout = g_runtime_config.layout;
+        const auto& layout = het::runtime::Snapshot().layout;
         const auto& scenario = layout.adv_scenario_data;
 
         std::string scenario_name = read_il2cpp_string(read_ptr(target_set.scenario_data_ptr, scenario.name));
@@ -93,7 +94,7 @@ namespace {
             return true;
         }
 
-        const auto& layout = g_runtime_config.layout;
+        const auto& layout = het::runtime::Snapshot().layout;
         const auto& engine = layout.adv_engine;
         const auto& selection_manager = layout.adv_selection_manager;
 
@@ -131,7 +132,7 @@ namespace {
         }
         void* items = read_ptr(selections, layout.il2cpp_list.items);
         if (count < 0 || !valid_ptr(items)
-            || count > read_int(items, layout.il2cpp_array.length)) {
+            || count > read_array_length(items)) {
             LOGW("[RemakeSelection] invalid selections list: count=%d items=%p", count, items);
             return false;
         }
@@ -193,7 +194,7 @@ namespace {
                                 bool remember = true, bool refresh = true) {
         het::utage::Root scenario(target_set.scenario_data_ptr);
         auto originals = GetContinuationOriginalRows(target_set.scenario_data_ptr);
-        const auto& layout = g_runtime_config.layout;
+        const auto& layout = het::runtime::Snapshot().layout;
         const auto& page = layout.adv_scenario_page_data;
         const auto& cmd = layout.adv_command;
         const auto& list = layout.il2cpp_list;
@@ -263,7 +264,7 @@ namespace {
 
             void* row_data = read_ptr(cmd_item, cmd.row_data);
             void* strings = read_ptr(row_data, row.strings);
-            int len = read_int(strings, array.length);
+            int len = read_array_length(strings);
 
             std::string type = read_il2cpp_string(read_ptr(cmd_item, cmd.type));
 
@@ -322,7 +323,7 @@ namespace {
 
         void* current_data = read_ptr(
             adv_page,
-            g_runtime_config.layout.adv_page.current_data
+            het::runtime::Snapshot().layout.adv_page.current_data
         );
         if (!valid_ptr(current_data)) {
             return true;
@@ -392,18 +393,18 @@ namespace {
 
     static void* ObserveRuntimeInvoke(const void* method, void* object,
                                      void** args, void** exception) {
-        void* result = g_runtime_invoke(method, object, args, exception);
-        if (!method || (exception && *exception)) {
-            return result;
-        }
+        void* local_exception = nullptr;
+        void** observed_exception = exception ? exception : &local_exception;
+        void* result = g_runtime_invoke(method, object, args, observed_exception);
+        if (!method || *observed_exception) return result;
         // Resolve through public IL2CPP metadata APIs, not MethodInfo offsets
         // or a version-specific RVA. Only this Unity PlayerLoop callback may drain.
         const char* name = g_method_get_name(method);
-        if (!name || std::strcmp(name, "ExecuteTasks") != 0) {
+        if (!name || std::strcmp(name, "ExecuteTasks") != 0 || g_parameter_count(method) != 0) {
             return result;
         }
         void* klass = g_method_get_class(method);
-        if (!klass) return result;
+        if (!klass || g_declaring_type(klass)) return result;
         const char* class_name = g_class_get_name(klass);
         const char* namespc = g_class_get_namespace(klass);
         if (!class_name || !namespc
@@ -422,6 +423,9 @@ namespace {
         std::call_once(observed, [] {
             LOGI("[QuestWriterMainThread] Unity ExecuteTasks observed tid=%d", gettid());
         });
+        het::runtime::InitializeOnUnityThread();
+        het::runtime::RetryInitializationResult();
+        if (!het::runtime::BusinessEnabled()) return result;
         PumpChoiceBack();
         if (g_quest_writes_enabled) DrainQuestWrite();
         return result;
@@ -614,13 +618,13 @@ void SubmitSelectionItem(void* self) {
         return;
     }
 
-    void* adv_selection_ptr = read_ptr(self, g_runtime_config.layout.adv_ugui_selection.data);
+    void* adv_selection_ptr = read_ptr(self, het::runtime::Snapshot().layout.adv_ugui_selection.data);
     if (!valid_ptr(adv_selection_ptr)) {
         LOGW("[SubmitSelectionItem] adv_selection_ptr is invalid for self=%p", self);   
         return;
     }
 
-    void* text_ptr = read_ptr(self, g_runtime_config.layout.adv_ugui_selection.text);
+    void* text_ptr = read_ptr(self, het::runtime::Snapshot().layout.adv_ugui_selection.text);
     if (!valid_ptr(text_ptr)) {
         LOGW("[SubmitSelectionItem] text_ptr is invalid for adv_selection_ptr=%p", self);   
         return;
@@ -639,94 +643,46 @@ void ClearSelectionItems() {
     LOGI("[ClearSelectionItems] Cleared all selection items");
 }
 
-bool InitQuestWriterRuntime(uintptr_t il2cpp_base, const RuntimeConfig& config) {
-    if (!het::utage::api.Init()) return false;
-    g_il2cpp_handle = shadowhook_dlopen("libil2cpp.so");
-    if (!g_il2cpp_handle || g_il2cpp_handle == nullptr) {
-        LOGE("[InitQuestWriterRuntime] Failed to load libil2cpp.so");
+bool InitQuestWriterRuntime(std::string& error) {
+    const auto& api = het::utage::api;
+    g_string_new = api.string_new;
+    g_write_barrier = api.gc_wbarrier_set_field;
+    g_remake_text = reinterpret_cast<RemakeTextFn>(het::runtime::Snapshot().methods.remake_text);
+    g_ui_text_set_text = reinterpret_cast<UiTextSetTextFn>(het::runtime::Snapshot().methods.ui_text_set_text);
+    g_quest_writes_enabled = !g_runtime_config.enable_page_rec_debug || g_runtime_config.enable_page_rec_tasks;
+    if (!g_string_new || !g_write_barrier || !g_remake_text || !g_ui_text_set_text) {
+        error = "QuestWriter: missing string/write barrier/text entry";
         return false;
     }
-
-    g_string_new = reinterpret_cast<Il2CppStringNewFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_string_new"));
-    g_write_barrier = reinterpret_cast<Il2CppWriteBarrierFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_gc_wbarrier_set_field"));
-    g_method_get_name = reinterpret_cast<MethodGetNameFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_method_get_name"));
-    g_method_get_class = reinterpret_cast<MethodGetClassFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_method_get_class"));
-    g_class_get_name = reinterpret_cast<ClassGetNameFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_class_get_name"));
-    g_class_get_namespace = reinterpret_cast<ClassGetNameFn>(shadowhook_dlsym(g_il2cpp_handle, "il2cpp_class_get_namespace"));
-    g_remake_text = reinterpret_cast<RemakeTextFn>(il2cpp_base + config.rva.remake_text);
-    g_ui_text_set_text = reinterpret_cast<UiTextSetTextFn>(il2cpp_base + config.rva.ui_text_set_text);
-
-    if (g_string_new == nullptr) {
-        LOGE(
-            "[QuestWriter] failed to resolve IL2CPP functions "
-            "string_new=%p",
-            reinterpret_cast<void*>(g_string_new)
-        );
-        return false;
-    }
-
-    if (g_write_barrier == nullptr) {
-        LOGE(
-            "[QuestWriter] failed to resolve IL2CPP functions "
-            "write_barrier=%p",
-            reinterpret_cast<void*>(g_write_barrier)
-        );
-        return false;
-    }
-
-    if (!g_method_get_name || !g_method_get_class || !g_class_get_name
-        || !g_class_get_namespace || !g_ui_text_set_text) {
-        LOGE("[QuestWriter] main-thread metadata APIs or text setter unavailable");
-        return false;
-    }
-
-    if (g_remake_text == nullptr) {
-        LOGE(
-            "[QuestWriter] failed to resolve RemakeText: base=%p rva=0x%" PRIxPTR,
-            reinterpret_cast<void*>(il2cpp_base),
-            config.rva.remake_text
-        );
-        return false;
-    }
-
-    LOGI(
-        "[QuestWriter] resolved RemakeText=%p (base=%p, rva=0x%" PRIxPTR ")",
-        reinterpret_cast<void*>(g_remake_text),
-        reinterpret_cast<void*>(il2cpp_base),
-        config.rva.remake_text
-    );
-
     return true;
 }
 
-bool StartQuestWriter(uintptr_t il2cpp_base, const RuntimeConfig& config) {
-    static std::once_flag once;
-    static bool started = false;
-
-    std::call_once(once, [il2cpp_base, &config] {
-        if (!InitQuestWriterRuntime(il2cpp_base, config)) {
-            return;
-        }
-        g_quest_writes_enabled = !config.enable_page_rec_debug || config.enable_page_rec_tasks;
-        ConfigureChoiceBack(il2cpp_base, config.choice_back);
-
-        void* invoke = shadowhook_dlsym(g_il2cpp_handle, "il2cpp_runtime_invoke");
-        if (!invoke) {
-            LOGE("[QuestWriter] il2cpp_runtime_invoke unavailable");
-            return;
-        }
-        g_runtime_invoke_stub = shadowhook_hook_func_addr(
-            invoke, reinterpret_cast<void*>(ObserveRuntimeInvoke),
-            reinterpret_cast<void**>(&g_runtime_invoke));
-        if (!g_runtime_invoke_stub) {
-            LOGE("[QuestWriter] failed to install main-thread dispatch hook: %d",
-                 shadowhook_get_errno());
-            return;
-        }
-        started = true;
-    });
-
-    return started;
+bool StartQuestWriter(void* invoke, const het::runtime::LoadedImage& image, std::string& error) {
+    void* handle = shadowhook_dlopen("libil2cpp.so");
+    if (!handle) { error = "ExecuteTasks observer: libil2cpp.so handle unavailable"; return false; }
+    // Resolve and validate every bootstrap query before installing a callback
+    // that can invoke it. These are exports of this exact loaded image.
+#define GET(name, symbol) \
+    name = reinterpret_cast<decltype(name)>(shadowhook_dlsym(handle, symbol)); \
+    if (!name || !image.Executable(reinterpret_cast<uintptr_t>(name))) { \
+        error = "ExecuteTasks observer: missing executable export " symbol; \
+        shadowhook_dlclose(handle); return false; }
+    GET(g_method_get_name, "il2cpp_method_get_name");
+    GET(g_method_get_class, "il2cpp_method_get_class");
+    GET(g_class_get_name, "il2cpp_class_get_name");
+    GET(g_class_get_namespace, "il2cpp_class_get_namespace");
+    GET(g_parameter_count, "il2cpp_method_get_param_count");
+    GET(g_declaring_type, "il2cpp_class_get_declaring_type");
+#undef GET
+    shadowhook_dlclose(handle);
+    g_runtime_invoke_stub = shadowhook_hook_func_addr(
+        invoke, reinterpret_cast<void*>(ObserveRuntimeInvoke), reinterpret_cast<void**>(&g_runtime_invoke));
+    if (!g_runtime_invoke_stub) {
+        const int code = shadowhook_get_errno();
+        error = "il2cpp_runtime_invoke observer: " + std::to_string(code) + " " + shadowhook_to_errmsg(code);
+        return false;
+    }
+    return true;
 }
 
 bool SubmitQuestTargetSet(const std::string& scene_name, const QuestTargetSet& target_set) {

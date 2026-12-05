@@ -118,7 +118,8 @@ public final class TranslationServiceClient {
     private volatile SecurityException connectionSecurityFailure;
     private boolean bound;
     private boolean closed;
-    private String gameStartupFailure = "";
+    // null: native has not produced a final result; "": explicitly ready.
+    private String gameStartupFailure;
     private final Handler main = new Handler(Looper.getMainLooper());
     private GameServiceConnection connection;
     private Runnable connectionTimeout;
@@ -268,6 +269,7 @@ public final class TranslationServiceClient {
     }
 
     private void reportGameStartupFailure(ITranslationService service) {
+        if (gameStartupFailure == null) return;
         try {
             service.reportGameStartupFailure(gameLogPort, gameStartupFailure);
         } catch (RemoteException | RuntimeException error) {

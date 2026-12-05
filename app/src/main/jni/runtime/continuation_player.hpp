@@ -3,10 +3,10 @@
 #include <string>
 #include <vector>
 
-struct ContinuationRvas;
+namespace het::runtime { class HookBatch; }
 
 namespace het::continuation {
-bool Install(uintptr_t base, const ContinuationRvas& rva);
+bool Install(runtime::HookBatch& batch, std::string& error);
 bool CaptureEnabled();
 bool IsPlaying();
 void EndSession();

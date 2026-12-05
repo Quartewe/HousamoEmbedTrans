@@ -1048,9 +1048,12 @@ EhFrameFunctionBounds ResolveEhFrameFunctionBounds(const EhFrameResolveInput& in
                 }
                 ++cie_cursor;
                 uintptr_t personality = 0;
+                // Only consume the encoded P item. Its target is not used to
+                // establish function bounds, so do not dereference personality
+                // slots (which may live in a writable PT_LOAD).
                 if (!DecodeEhPointer(
                         input.ranges, input.range_count, &cie_cursor, aug_end,
-                        p_enc, 0u, true, &personality)) {
+                        static_cast<uint8_t>(p_enc & ~kDwEhPeIndirect), 0u, true, &personality)) {
                     out.error = "failed to skip 'P' personality pointer";
                     return out;
                 }

@@ -19,6 +19,8 @@
 #include "scene/scene_production_policy.hpp"
 #include "bridge/native_log.hpp"
 #include "runtime/choice_back.hpp"
+#include "runtime/runtime_snapshot.hpp"
+#include "runtime/hook_batch.hpp"
 
 // 日志宏
 #define LOG_TAG "HousamoTrans"
@@ -82,146 +84,6 @@ struct AcHit {
     float score = 0.0f;
 };
 
-// 子结构体
-struct Il2CppStringLayoutConfig {
-    size_t length = 0;
-    size_t chars = 0;
-};
-
-struct Il2CppArrayLayoutConfig {
-    size_t length = 0;
-    size_t first_element = 0;
-    int pointer_size = 0;
-};
-
-struct Il2CppListLayoutConfig {
-    size_t items = 0;
-    size_t size = 0;
-};
-
-struct AdvPageLayoutConfig {
-    size_t current_data = 0;
-    size_t engine = 0;
-};
-
-struct AdvEngineLayoutConfig {
-    size_t selection_manager = 0;
-};
-
-struct AdvSelectionManagerLayoutConfig {
-    size_t selections = 0;
-    size_t is_showing = 0;
-};
-
-struct AdvSelectionLayoutConfig {
-    size_t text = 0;
-    size_t row_data = 0;
-};
-
-struct AdvUguiSelectionLayoutConfig {
-    size_t text = 0;
-    size_t data = 0;
-};
-
-struct AdvScenarioPageDataLayoutConfig {
-    size_t command_list = 0;
-    size_t text_data_list = 0;
-    size_t scenario_label_data = 0;
-    size_t page_no = 0;
-    size_t message_window_name = 0;
-};
-
-struct ScenarioLabelDataLayoutConfig {
-    size_t page_data_list = 0;
-    size_t scenario_label = 0;
-    size_t next = 0;
-    size_t command_list = 0;
-    size_t scenario_label_command = 0;
-};
-
-struct AdvScenarioDataLayoutConfig {
-    size_t name = 0;
-    size_t jump_data_list = 0;
-    size_t scenario_labels = 0;
-};
-
-struct Il2CppDictionaryLayoutConfig {
-    size_t entries = 0;
-    size_t count = 0;
-};
-
-struct DictionaryEntryLayoutConfig {
-    size_t hash_code = 0;
-    size_t key = 0;
-    size_t value = 0;
-    size_t size = 0;
-};
-
-struct AdvCommandLayoutConfig {
-    size_t row_data = 0;
-    size_t type = 0;
-};
-
-struct StringGridRowLayoutConfig {
-    size_t row_index = 0;
-    size_t strings = 0;
-};
-
-struct AdvCommandCharacterLayoutConfig {
-    size_t character_info = 0;
-    size_t name_text = 0;
-};
-
-struct AdvCommandSelectionLayoutConfig {
-    size_t jump_label = 0;
-};
-
-struct AdvCommandJumpLayoutConfig {
-    size_t jump_label = 0;
-    size_t expression_parser = 0;
-    int condition_column = 0;
-};
-
-struct TextColumnsConfig {
-    int raw = 0;
-};
-
-// Java层传入的配置结构体
-struct RvaConfig {
-    uintptr_t find_scenario_data = 0;
-    uintptr_t init_base = 0;
-    uintptr_t init_text = 0;
-    uintptr_t page_text_change = 0;
-    uintptr_t add_selection = 0;
-    uintptr_t show_selection = 0;
-    uintptr_t remake_text = 0;
-    uintptr_t ugui_selection_init = 0;
-    uintptr_t ugui_selection_clear_all = 0;
-    uintptr_t ui_text_set_text = 0;
-};
-
-struct LayoutConfig {
-    Il2CppStringLayoutConfig il2cpp_string;
-    Il2CppArrayLayoutConfig il2cpp_array;
-    Il2CppListLayoutConfig il2cpp_list;
-    AdvPageLayoutConfig adv_page;
-    AdvEngineLayoutConfig adv_engine;
-    AdvSelectionManagerLayoutConfig adv_selection_manager;
-    AdvSelectionLayoutConfig adv_selection;
-    AdvUguiSelectionLayoutConfig adv_ugui_selection;
-    AdvScenarioPageDataLayoutConfig adv_scenario_page_data;
-    ScenarioLabelDataLayoutConfig scenario_label_data;
-    AdvScenarioDataLayoutConfig adv_scenario_data;
-    Il2CppDictionaryLayoutConfig il2cpp_dictionary;
-    DictionaryEntryLayoutConfig dictionary_entry;
-    AdvCommandLayoutConfig adv_command;
-    StringGridRowLayoutConfig string_grid_row;
-    AdvCommandCharacterLayoutConfig adv_command_character;
-    AdvCommandSelectionLayoutConfig adv_command_selection;
-    AdvCommandJumpLayoutConfig adv_command_jump;
-    TextColumnsConfig text_columns;
-};
-
 struct CharacterWeightConfig {
     float high_relevance = 4.0f;
     float mid_relevance = 3.0f;
@@ -233,10 +95,6 @@ struct CharacterWeightConfig {
 };
 
 struct RuntimeConfig {
-    std::string game_version;
-    RvaConfig rva;
-    LayoutConfig layout;
-    ChoiceBackConfig choice_back;
     CharacterWeightConfig character_weight;
     int scene_worker_count = 4;
     std::string target_lang;
@@ -518,12 +376,12 @@ struct QuestWriteBlock {
 // extern std::unordered_map<std::string, QuestTargetSet> g_quest_target_sets;
 
 // 启动类
-bool install_hook(uintptr_t il2cpp_base, const RuntimeConfig& config);
+bool InstallCoreHooks(het::runtime::HookBatch& batch, std::string& error);
 void StartJsonManager(std::string chardict_json, std::string gameterms_json);
 void StartAcInit(ACInit ac_init);
 void StartSceneBuilder();
-bool StartQuestWriter(uintptr_t il2cpp_base, const RuntimeConfig& config);
-bool InitQuestWriterRuntime(uintptr_t il2cpp_base, const RuntimeConfig& config);
+bool StartQuestWriter(void* invoke, const het::runtime::LoadedImage& image, std::string& error);
+bool InitQuestWriterRuntime(std::string& error);
 void ClearSelectionItems();
 
 // submit 类
@@ -564,10 +422,6 @@ std::vector<AcHit> AcScan(const std::string& text);
 bool FindCharacterItem(const std::string& name, CharacterItem* out);
 bool FindGameTerm(const std::string& term, GameTerm* out);
 bool make_runtime_config(
-    const std::string& game_version,
-    const RvaConfig& java_rva,
-    const LayoutConfig& java_layout,
-    const ChoiceBackConfig& choice_back,
     const CharacterWeightConfig& character_weight,
     int scene_worker_count,
     const std::string& target_lang,
@@ -583,9 +437,9 @@ bool make_runtime_config(
     RuntimeConfig* out);
 
 // 工具类
-bool valid_rva_config(const RvaConfig& config);
-bool valid_layout_config(const LayoutConfig& config);
 bool valid_ptr(void* ptr);
 void* read_ptr(void* base, size_t offset);
 int read_int(void* base, size_t offset);
 std::string read_il2cpp_string(void* strptr);
+
+int read_array_length(void* array);
