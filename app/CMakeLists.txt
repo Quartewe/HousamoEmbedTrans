@@ -18,6 +18,7 @@ add_library(housamo_trans SHARED
     src/main/jni/runtime/runtime_startup.cpp
     src/main/jni/runtime/hook_batch.cpp
     src/main/jni/runtime/story_controls.cpp
+    src/main/jni/runtime/story_layout.cpp
     src/main/jni/runtime/continuation_player.cpp
     src/main/jni/runtime/continuation_sheet.cpp
     src/main/jni/data/data_manager.cpp

@@ -4,6 +4,7 @@
 #include "scene/page_rec.hpp"
 #include "shadowhook.h"
 #include "runtime/choice_back.hpp"
+#include "runtime/story_layout.hpp"
 #include "runtime/continuation_source.hpp"
 #include "runtime/utage_runtime.hpp"
 
@@ -28,6 +29,7 @@ void* FindScenarioDataForPosition(void* manager, void* label, const void* method
 }
 static void* (*PageRecStringNew)(const char*) = nullptr;
 static PageTextChangeFn RawPageTextChange = nullptr;
+static void (*RawMessageTextChanged)(void*, void*, void*) = nullptr;
 static SelectionInitFn RawSelectionInit = nullptr;
 static SelectionClearAllFn RawSelectionClearAll = nullptr;
 
@@ -151,6 +153,11 @@ static void ObservePageTextChange(void* self, void* adv_page, void* method) {
     return;
 }
 
+static void ObserveMessageTextChanged(void* self, void* window, void* method) {
+    RawMessageTextChanged(self, window, method);
+    if (het::runtime::BusinessEnabled()) het::story_layout::OnTextChanged(self);
+}
+
 static void ObserveSelectionClearAll(void* self, void* method) {
     if (!het::runtime::BusinessEnabled()) return RawSelectionClearAll(self, method);
     ClearSelectionItems();
@@ -185,6 +192,7 @@ bool InstallCoreHooks(het::runtime::HookBatch& batch, std::string& error) {
     if (!batch.Add(#replacement, methods.field, reinterpret_cast<void*>(replacement), \
                    reinterpret_cast<void**>(&original), error)) return false
     ADD(find_scenario_data, HookFindScenarioData, RawFindScenarioData);
+    ADD(message_text_changed, ObserveMessageTextChanged, RawMessageTextChanged);
     PositionFindScenarioData.store(RawFindScenarioData, std::memory_order_release);
     if (!config.enable_page_rec_debug || config.enable_page_rec_tasks) {
         ADD(page_text_change, ObservePageTextChange, RawPageTextChange);
