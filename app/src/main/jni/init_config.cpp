@@ -14,6 +14,7 @@ bool make_runtime_config(
     bool show_story_auto_button,
     bool show_story_text_mode_button,
     float story_auto_speed,
+    const StoryLayoutConfig& story_layout,
     bool overwrite_existing,
     const std::string& base_dir,
     RuntimeConfig* out) {
@@ -44,6 +45,7 @@ bool make_runtime_config(
     out->show_story_auto_button = show_story_auto_button;
     out->show_story_text_mode_button = show_story_text_mode_button;
     out->story_auto_speed = story_auto_speed;
+    out->story_layout = story_layout;
     out->overwrite_existing = overwrite_existing;
     out->base_dir = base_dir;
     LOGI("character weight config: high_relevance=%.3f mid_relevance=%.3f density_high=%.3f"

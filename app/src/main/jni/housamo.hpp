@@ -94,6 +94,16 @@ struct CharacterWeightConfig {
     int low_term_score = 3;
 };
 
+struct StoryLayoutConfig {
+    bool adjust_window_height;
+    bool auto_adjust_height;
+    bool reduce_letter_spacing;
+    bool reduce_line_spacing;
+    int min_font_size_percent;
+    int max_extra_lines;
+    int fixed_extra_lines;
+};
+
 struct RuntimeConfig {
     CharacterWeightConfig character_weight;
     int scene_worker_count = 4;
@@ -107,6 +117,7 @@ struct RuntimeConfig {
     bool show_story_auto_button = true;
     bool show_story_text_mode_button = true;
     float story_auto_speed = 0.5f;
+    StoryLayoutConfig story_layout{};
 };
 
 extern RuntimeConfig g_runtime_config;
@@ -432,6 +443,7 @@ bool make_runtime_config(
     bool show_story_auto_button,
     bool show_story_text_mode_button,
     float story_auto_speed,
+    const StoryLayoutConfig& story_layout,
     bool overwrite_existing,
     const std::string& base_dir,
     RuntimeConfig* out);

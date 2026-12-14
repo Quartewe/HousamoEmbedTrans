@@ -17,13 +17,30 @@ public final class StartupSettings {
         requireBoolean(settings, "ShowStoryAutoButton", "UserSettings");
         if (!settings.has("ShowStoryTextModeButton")) settings.put("ShowStoryTextModeButton", true);
         requireBoolean(settings, "ShowStoryTextModeButton", "UserSettings");
-        if (!settings.has("StoryAutoSpeedPercent")) settings.put("StoryAutoSpeedPercent", 50);
-        Object raw = settings.get("StoryAutoSpeedPercent");
-        if (raw instanceof Number) {
-            double speed = ((Number) raw).doubleValue();
-            if (speed >= 0 && speed <= 100 && speed == Math.rint(speed)) return;
+        integerSetting(settings, "StoryAutoSpeedPercent", 50, 0, 100, "UserSettings");
+
+        if (!settings.has("StoryLayout")) settings.put("StoryLayout", new JSONObject());
+        JSONObject layout = settings.getJSONObject("StoryLayout");
+        String path = "UserSettings.StoryLayout";
+        for (String key : new String[] {"AdjustWindowHeight", "AutoAdjustHeight",
+                "AllowLetterSpacingReduction", "AllowLineSpacingReduction"}) {
+            if (!layout.has(key)) layout.put(key, true);
+            requireBoolean(layout, key, path);
         }
-        throw new IllegalArgumentException("UserSettings.StoryAutoSpeedPercent must be an integer from 0 to 100");
+        integerSetting(layout, "MinFontSizePercent", 80, 60, 100, path);
+        integerSetting(layout, "MaxExtraLines", 2, 1, 3, path);
+        integerSetting(layout, "FixedExtraLines", 1, 1, 3, path);
+    }
+
+    private static void integerSetting(JSONObject target, String key, int defaultValue,
+            int min, int max, String path) throws Exception {
+        if (!target.has(key)) target.put(key, defaultValue);
+        Object raw = target.get(key);
+        if (raw instanceof Number) {
+            double value = ((Number) raw).doubleValue();
+            if (value >= min && value <= max && value == Math.rint(value)) return;
+        }
+        throw new IllegalArgumentException(path + "." + key + " must be an integer from " + min + " to " + max);
     }
 
     public static boolean isRubyTranslationEnabled(JSONObject userSettings) throws Exception {

@@ -1502,6 +1502,7 @@ public final class ConfigStore {
         JSONObject contextHistory = userSettings == null
             ? null
             : userSettings.optJSONObject("ContextHistory");
+        JSONObject layout = userSettings == null ? null : userSettings.optJSONObject("StoryLayout");
         return translationApi != null
             && userSettings.has("InjectionMode")
             && !"1.0".equals(config.optString("Version").trim())
@@ -1510,6 +1511,14 @@ public final class ConfigStore {
             && userSettings.has("ShowStoryAutoButton")
             && userSettings.has("ShowStoryTextModeButton")
             && userSettings.has("StoryAutoSpeedPercent")
+            && layout != null
+            && layout.has("AdjustWindowHeight")
+            && layout.has("AutoAdjustHeight")
+            && layout.has("AllowLetterSpacingReduction")
+            && layout.has("AllowLineSpacingReduction")
+            && layout.has("MinFontSizePercent")
+            && layout.has("MaxExtraLines")
+            && layout.has("FixedExtraLines")
             && translationApi.has("MaxTokens")
             && translationApi.has("PendingSummaryMode")
             && translationApi.has("EnableStreamingResponse")

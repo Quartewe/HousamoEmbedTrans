@@ -8,6 +8,15 @@
         "ShowStoryAutoButton": true,
         "ShowStoryTextModeButton": true,
         "StoryAutoSpeedPercent": 50,
+        "StoryLayout": {
+            "AdjustWindowHeight": true,
+            "AutoAdjustHeight": true,
+            "AllowLetterSpacingReduction": true,
+            "AllowLineSpacingReduction": true,
+            "MinFontSizePercent": 80,
+            "MaxExtraLines": 2,
+            "FixedExtraLines": 1
+        },
         "EnableFailedApiResponseDump": false,
         "EnableApiBodyLogging": false,
         "DebugOmitThinkingParameters": true,
