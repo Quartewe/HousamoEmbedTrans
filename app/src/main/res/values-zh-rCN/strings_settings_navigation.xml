@@ -204,6 +204,7 @@
     <string name="settings_error_low_less_than_mentioned">次要角色点名门槛不能低于仅名称点名门槛。</string>
     <string name="settings_error_preset_field_required">%1$s不能为空。</string>
     <string name="settings_error_preset_url_placeholder">服务地址仍含有未填写的占位符。</string>
+    <string name="settings_error_api_key_host_changed">服务主机已更改，请重新填写对应的 API Key，或清空密钥。</string>
     <string name="settings_prompt_title">提示词草稿</string>
     <string name="settings_prompt_subtitle">可编辑自然语言说明；协议、输入和输出约束固定。</string>
     <string name="settings_prompt_translation_tab">翻译提示词</string>

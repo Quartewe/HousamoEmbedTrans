@@ -66,6 +66,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         "settings_category_state_initial_signature";
     private static final String STATE_FIELDS =
         "settings_category_state_fields";
+    private static final String STATE_API_KEY_HOST =
+        "settings_category_state_api_key_host";
     private static final String STATE_CUSTOM_TARGET_LANGUAGE =
         "custom-target-language";
 
@@ -180,6 +182,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     private SettingsCategory.Definition definition;
     private JSONObject userSettings;
     private String currentApiKey = "";
+    // The key belongs to the host at load/entry time, even while the URL is being edited.
+    private String apiKeyHost;
     private String initialSignature;
     private LinearLayout fieldsContainer;
     private MaterialButton saveButton;
@@ -227,6 +231,12 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             return;
         }
         renderFields();
+        if (hasField("api-key")) {
+            // Repeated input layouts share view IDs. Restore only our field-keyed draft.
+            fieldsContainer.setSaveFromParentEnabled(false);
+            currentApiKey = textOf((EditText) controls.get("api-key"));
+            apiKeyHost = currentApiKey.isEmpty() ? null : effectiveFormHost();
+        }
         if (!restoreDraftState(savedInstanceState)) {
             initialSignature = captureSignature();
         }
@@ -538,6 +548,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         }
         outState.putString(STATE_CATEGORY, definition.id);
         outState.putString(STATE_INITIAL_SIGNATURE, initialSignature);
+        outState.putString(STATE_API_KEY_HOST, apiKeyHost);
         outState.putBundle(STATE_FIELDS, fields);
     }
 
@@ -593,6 +604,10 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             && fields.containsKey(STATE_CUSTOM_TARGET_LANGUAGE)) {
             String value = fields.getString(STATE_CUSTOM_TARGET_LANGUAGE);
             ((EditText) customTargetLanguage).setText(value == null ? "" : value);
+        }
+        if (hasField("api-key")) {
+            currentApiKey = textOf((EditText) controls.get("api-key"));
+            apiKeyHost = savedInstanceState.getString(STATE_API_KEY_HOST);
         }
         initialSignature = restoredSignature;
         updateConditionalVisibility();
@@ -1034,6 +1049,9 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             if (which < 0 || which >= labels.length) {
                 return false;
             }
+            boolean isCredentialScopeChoice = hasField("api-key")
+                && ("provider-preset".equals(spec.id) || "protocol".equals(spec.id));
+            int previousPosition = state.position;
             state.position = which;
             chooser.setText(labels[which]);
             if ("provider-preset".equals(spec.id)) {
@@ -1045,6 +1063,12 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 if (preset != null && !preset.protocol.equals(state.codes[which])) {
                     setSelectValue("provider-preset", ProviderCatalog.CUSTOM);
                 }
+            }
+            boolean noOpChoice = which == previousPosition
+                && ("protocol".equals(spec.id)
+                    || ProviderCatalog.find(state.codes[which]) == null);
+            if (isCredentialScopeChoice && !noOpChoice) {
+                clearMismatchedApiKey();
             }
             updateConditionalVisibility();
             updateSaveButton();
@@ -1127,6 +1151,14 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 int before,
                 int count
             ) {
+                if ("api-key".equals(spec.id) && initialSignature != null) {
+                    String key = textOf(input);
+                    if (!key.equals(currentApiKey)) {
+                        currentApiKey = key;
+                        apiKeyHost = key.isEmpty() ? null : effectiveFormHost();
+                        input.setError(null);
+                    }
+                }
                 validateTextField(spec, input, layout, false);
                 updateSaveButton();
             }
@@ -1310,33 +1342,39 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         if (preset == null) {
             return;
         }
-        EditText keyInput = (EditText) controls.get("api-key");
-        if (keyInput != null && presetHostChanged(
-            textOf((EditText) controls.get("base-url")),
-            preset.baseUrl
-        )) {
-            setTextValue("api-key", "");
-        }
         setSelectValue("protocol", preset.protocol);
         setTextValue("base-url", preset.baseUrl);
         setTextValue("model", preset.defaultModel);
     }
 
-    private boolean presetHostChanged(String currentBaseUrl, String nextBaseUrl) {
-        String currentHost = presetHost(currentBaseUrl);
-        String nextHost = presetHost(nextBaseUrl);
-        return currentHost == null || nextHost == null || !currentHost.equals(nextHost);
+    private String effectiveFormHost() {
+        String protocol = selectedCodeById("protocol");
+        String presetId = hasField("provider-preset")
+            ? selectedCodeById("provider-preset")
+            : "";
+        String configuredBaseUrl = textOf((EditText) controls.get("base-url"));
+        JSONObject fields = null;
+        try {
+            fields = presetFields();
+        } catch (org.json.JSONException ignored) {
+            // Fall back to placeholder normalization inside ProviderCatalog.effectiveHost.
+        }
+        return ProviderCatalog.effectiveHost(
+            protocol,
+            presetId,
+            configuredBaseUrl,
+            fields
+        );
     }
 
-    private String presetHost(String url) {
-        try {
-            String normalizedUrl = url == null ? "" : url
-                .replace("{resource}", "provider")
-                .replace("{account}", "provider")
-                .replace("{gateway}", "provider");
-            return new java.net.URI(normalizedUrl).getHost();
-        } catch (Exception error) {
-            return null;
+    private boolean apiKeyHostChanged() {
+        return !currentApiKey.isEmpty()
+            && ProviderCatalog.shouldClearApiKey(apiKeyHost, effectiveFormHost());
+    }
+
+    private void clearMismatchedApiKey() {
+        if (apiKeyHostChanged()) {
+            setTextValue("api-key", "");
         }
     }
 
@@ -1424,9 +1462,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                     putPath(updatedSettings, spec.path, value);
                 }
             } else if (spec.type == TYPE_SECRET) {
-                // API key has its own durable store and never enters config.json.
-                // An empty value is meaningful: it clears a previously saved key.
-                currentApiKey = textOf((EditText) controls.get(spec.id));
+                // Persist the key separately, only after checking its host below.
+                continue;
             } else if (spec.type == TYPE_TEXT) {
                 // Base URL is intentionally optional; an empty value lets the
                 // provider use its own default endpoint.
@@ -1478,18 +1515,12 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         if (isContinuationCategory() && isChecked("dedicated-api")) {
             requireText((EditText) controls.get("model"));
         }
-        if (hasField("provider-preset")
-            && (!isContinuationCategory() || isChecked("dedicated-api"))) {
-            String presetId = selectedCodeById("provider-preset");
-            String configuredBaseUrl = textOf((EditText) controls.get("base-url"));
-            try {
-                ProviderCatalog.resolveBaseUrl(
-                    presetId,
-                    configuredBaseUrl,
-                    presetFields()
-                );
-            } catch (Exception error) {
-                throw presetValidationError(error);
+        if (hasField("provider-preset")) {
+            if (isContinuationCategory() && !isChecked("dedicated-api")) {
+                // The hidden profile is still persisted and can be enabled again later.
+                clearMismatchedApiKey();
+            } else {
+                resolveValidatedFormBaseUrl();
             }
         }
         if (!SettingsCategory.CHARACTER_MATCHING.equals(definition.id)) {
@@ -1594,8 +1625,24 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             return;
         }
         final String protocol = selectedCodeById("protocol");
-        final String baseUrl = formBaseUrl();
-        final String apiKey = textOf((EditText) controls.get("api-key"));
+        final String baseUrl;
+        try {
+            baseUrl = resolveValidatedFormBaseUrl();
+        } catch (ValidationException error) {
+            if (error.field != null) {
+                error.field.setError(error.getMessage());
+                error.field.requestFocus();
+            }
+            if (modelQueryStatus != null) {
+                modelQueryStatus.setText(getString(
+                    R.string.settings_rebuild_model_query_failure,
+                    error.getMessage()
+                ));
+                modelQueryStatus.setTextColor(getColor(R.color.het_error));
+            }
+            return;
+        }
+        final String apiKey = currentApiKey;
         final String presetId = hasField("provider-preset")
             ? selectedCodeById("provider-preset")
             : "";
@@ -1687,19 +1734,31 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             .show();
     }
 
-    private String formBaseUrl() {
+    private String resolveValidatedFormBaseUrl() throws ValidationException {
         String presetId = hasField("provider-preset")
             ? selectedCodeById("provider-preset")
             : "";
+        String configuredBaseUrl = textOf((EditText) controls.get("base-url"));
+        final String resolved;
         try {
-            return ProviderCatalog.resolveBaseUrl(
+            resolved = ProviderCatalog.resolveBaseUrl(
                 presetId,
-                textOf((EditText) controls.get("base-url")),
+                configuredBaseUrl,
                 presetFields()
             );
         } catch (Exception error) {
-            return textOf((EditText) controls.get("base-url"));
+            throw presetValidationError(error);
         }
+        EditText keyInput = (EditText) controls.get("api-key");
+        if (apiKeyHostChanged()) {
+            throw new ValidationException(
+                keyInput,
+                getString(R.string.settings_error_api_key_host_changed)
+            );
+        }
+        // Returning to the original host also resolves a previous mismatch.
+        keyInput.setError(null);
+        return resolved;
     }
 
     private JSONObject presetFields() throws org.json.JSONException {
@@ -1769,7 +1828,10 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
 
     private String readString(String[] path) {
         Object value = getPath(userSettings, path);
-        return value == null ? "" : String.valueOf(value);
+        if (path.length >= 2 && "PresetFields".equals(path[path.length - 2])) {
+            return ProviderCatalog.presetFieldText(value);
+        }
+        return value == null || value == JSONObject.NULL ? "" : String.valueOf(value);
     }
 
     private boolean readBoolean(String[] path) {

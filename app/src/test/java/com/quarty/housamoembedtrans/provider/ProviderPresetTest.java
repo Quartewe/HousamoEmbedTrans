@@ -157,4 +157,147 @@ public class ProviderPresetTest {
         }
         throw new AssertionError("an unknown placeholder was accepted");
     }
+
+    @Test
+    public void emptyUrlWithMissingPresetPlaceholderAndJsonNullFail() throws Exception {
+        try {
+            ProviderCatalog.resolveBaseUrl("azure", "", new JSONObject());
+            throw new AssertionError("blank Azure URL without resource was accepted");
+        } catch (ProviderCatalog.PlaceholderException expected) {
+            assertEquals("resource", expected.field);
+        }
+
+        JSONObject nullResource = new JSONObject().put("resource", JSONObject.NULL);
+        try {
+            ProviderCatalog.resolveBaseUrl("azure", "", nullResource);
+            throw new AssertionError("null Azure resource was accepted");
+        } catch (ProviderCatalog.PlaceholderException expected) {
+            assertEquals("resource", expected.field);
+        }
+    }
+
+    @Test
+    public void presetFieldsKeepJsonNullAbsentThroughFormRoundTrip() throws Exception {
+        JSONObject saved = new JSONObject("{\"resource\":null}");
+        String text = ProviderCatalog.presetFieldText(saved.opt("resource"));
+        assertEquals("", text);
+        assertEquals("", ProviderCatalog.presetFieldText(saved.opt("missing")));
+        assertEquals("null", ProviderCatalog.presetFieldText("null"));
+        assertEquals("east", ProviderCatalog.presetFieldText(" east "));
+
+        JSONObject form = new JSONObject().put("resource", text);
+        try {
+            ProviderCatalog.resolveBaseUrl("azure", "", form);
+            throw new AssertionError("the form accepted a missing Azure resource");
+        } catch (ProviderCatalog.PlaceholderException expected) {
+            assertEquals("resource", expected.field);
+        }
+    }
+
+    @Test
+    public void keyStaysBoundToDeepSeekAfterSwitchingToCustomThenClearingUrl() {
+        ProviderPreset preset = ProviderCatalog.find("deepseek");
+        String keyHost = ProviderCatalog.effectiveHost(
+            preset.protocol, preset.id, preset.baseUrl, null
+        );
+        String customHost = ProviderCatalog.effectiveHost(
+            preset.protocol, ProviderCatalog.CUSTOM, preset.baseUrl, null
+        );
+        assertFalse(ProviderCatalog.shouldClearApiKey(keyHost, customHost));
+
+        String defaultHost = ProviderCatalog.effectiveHost(
+            preset.protocol, ProviderCatalog.CUSTOM, "", null
+        );
+        assertEquals("api.openai.com", defaultHost);
+        assertTrue(ProviderCatalog.shouldClearApiKey(keyHost, defaultHost));
+
+        String editedPath = ProviderCatalog.effectiveHost(
+            preset.protocol, ProviderCatalog.CUSTOM, "https://API.DEEPSEEK.COM/v1", null
+        );
+        assertFalse(ProviderCatalog.shouldClearApiKey(keyHost, editedPath));
+    }
+
+    @Test
+    public void editingAzureResourceChangesKeyHostWithoutChangingTemplate() throws Exception {
+        ProviderPreset azure = ProviderCatalog.find("azure");
+        JSONObject fields = new JSONObject().put("resource", "east");
+        String keyHost = ProviderCatalog.effectiveHost(
+            azure.protocol, azure.id, azure.baseUrl, fields
+        );
+        fields.put("resource", "west");
+        String updatedHost = ProviderCatalog.effectiveHost(
+            azure.protocol, azure.id, azure.baseUrl, fields
+        );
+        assertEquals("west.openai.azure.com", updatedHost);
+        assertTrue(ProviderCatalog.shouldClearApiKey(keyHost, updatedHost));
+        assertFalse(ProviderCatalog.shouldClearApiKey(updatedHost, updatedHost));
+    }
+
+    @Test
+    public void effectiveHostTracksDefaultsAndCredentialChanges() throws Exception {
+        String customOpenAi = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI,
+            ProviderCatalog.CUSTOM,
+            "",
+            new JSONObject()
+        );
+        String customGoogle = ProviderCatalog.effectiveHost(
+            ProviderWire.GOOGLE,
+            ProviderCatalog.CUSTOM,
+            "",
+            new JSONObject()
+        );
+        String openAiPreset = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI_RESPONSES,
+            "openai",
+            ProviderCatalog.find("openai").baseUrl,
+            new JSONObject()
+        );
+        String deepSeekEmptyUrl = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI,
+            "deepseek",
+            "",
+            new JSONObject()
+        );
+        String customProxyOpenAi = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI,
+            ProviderCatalog.CUSTOM,
+            "https://proxy.example/v1",
+            new JSONObject()
+        );
+        String customProxyGoogle = ProviderCatalog.effectiveHost(
+            ProviderWire.GOOGLE,
+            ProviderCatalog.CUSTOM,
+            "https://proxy.example/v1",
+            new JSONObject()
+        );
+        JSONObject azureFields = new JSONObject().put("resource", "het-east");
+        String azureNamed = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI_RESPONSES,
+            "azure",
+            ProviderCatalog.find("azure").baseUrl,
+            azureFields
+        );
+        String azureEmptyField = ProviderCatalog.effectiveHost(
+            ProviderWire.OPENAI_RESPONSES,
+            "azure",
+            ProviderCatalog.find("azure").baseUrl,
+            new JSONObject()
+        );
+
+        assertEquals("api.openai.com", customOpenAi);
+        assertEquals("generativelanguage.googleapis.com", customGoogle);
+        assertEquals("api.openai.com", openAiPreset);
+        assertEquals("api.deepseek.com", deepSeekEmptyUrl);
+        assertEquals("het-east.openai.azure.com", azureNamed);
+        assertEquals("provider.openai.azure.com", azureEmptyField);
+
+        assertTrue(ProviderCatalog.shouldClearApiKey(customOpenAi, customGoogle));
+        assertTrue(ProviderCatalog.shouldClearApiKey(deepSeekEmptyUrl, customOpenAi));
+        assertTrue(ProviderCatalog.shouldClearApiKey(azureEmptyField, customGoogle));
+        assertTrue(ProviderCatalog.shouldClearApiKey(null, customOpenAi));
+        assertFalse(ProviderCatalog.shouldClearApiKey(customOpenAi, openAiPreset));
+        assertFalse(ProviderCatalog.shouldClearApiKey(customProxyOpenAi, customProxyGoogle));
+        assertFalse(ProviderCatalog.shouldClearApiKey(azureNamed, azureNamed));
+    }
 }

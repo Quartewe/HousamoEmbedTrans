@@ -30,9 +30,11 @@ import com.quarty.housamoembedtrans.provider.preset.ZaiPresets;
 
 import org.json.JSONObject;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /** Built-in Pi provider presets. Each preset class is registered in {@link #all()}. */
 public final class ProviderCatalog {
@@ -81,6 +83,37 @@ public final class ProviderCatalog {
         return substitute(url, fields);
     }
 
+    /**
+     * Effective target host for credential scoping across preset, custom and
+     * protocol switches. Empty URLs fall back to the active preset or protocol
+     * default, and unfilled preset placeholders normalize to a synthetic label.
+     */
+    public static String effectiveHost(
+        String protocol,
+        String presetId,
+        String configuredBaseUrl,
+        JSONObject fields
+    ) {
+        ProviderPreset preset = find(presetId);
+        String url = configuredBaseUrl == null ? "" : configuredBaseUrl.trim();
+        if (url.isEmpty() && preset != null) {
+            url = preset.baseUrl;
+        }
+        if (url.isEmpty()) {
+            if (!ProviderWire.isKnownProtocol(protocol)) {
+                return null;
+            }
+            url = ProviderWire.resolveModelsEndpoint(protocol, "");
+        } else {
+            url = substituteForHost(url, fields);
+        }
+        return parseNormalizedHost(url);
+    }
+
+    public static boolean shouldClearApiKey(String previousHost, String nextHost) {
+        return previousHost == null || nextHost == null || !previousHost.equals(nextHost);
+    }
+
     static String substitute(String url, JSONObject fields) {
         String resolved = url;
         resolved = replaceToken(resolved, FIELD_RESOURCE, fields);
@@ -100,7 +133,7 @@ public final class ProviderCatalog {
         if (!url.contains(token)) {
             return url;
         }
-        String value = fields == null ? "" : fields.optString(field, "").trim();
+        String value = presetFieldText(fields == null ? null : fields.opt(field));
         if (value.isEmpty() || value.indexOf('/') >= 0 || value.indexOf(' ') >= 0
             || value.indexOf('{') >= 0) {
             throw new PlaceholderException(
@@ -109,6 +142,48 @@ public final class ProviderCatalog {
             );
         }
         return url.replace(token, value);
+    }
+
+    private static String substituteForHost(String url, JSONObject fields) {
+        String resolved = url;
+        resolved = replaceTokenForHost(resolved, FIELD_RESOURCE, fields);
+        resolved = replaceTokenForHost(resolved, FIELD_ACCOUNT, fields);
+        resolved = replaceTokenForHost(resolved, FIELD_GATEWAY, fields);
+        return resolved;
+    }
+
+    private static String replaceTokenForHost(String url, String field, JSONObject fields) {
+        String token = "{" + field + "}";
+        if (!url.contains(token)) {
+            return url;
+        }
+        String value = presetFieldText(fields == null ? null : fields.opt(field));
+        if (value.isEmpty() || value.indexOf('/') >= 0 || value.indexOf(' ') >= 0
+            || value.indexOf('{') >= 0) {
+            value = "provider";
+        }
+        return url.replace(token, value);
+    }
+
+    /** Only strings can populate preset inputs. In particular, JSONObject.NULL is not "null". */
+    public static String presetFieldText(Object raw) {
+        return raw instanceof String ? ((String) raw).trim() : "";
+    }
+
+    private static String parseNormalizedHost(String url) {
+        try {
+            String host = new URI(url).getHost();
+            if (host == null || host.isEmpty()) {
+                return null;
+            }
+            String normalized = host.toLowerCase(Locale.ROOT);
+            while (normalized.endsWith(".")) {
+                normalized = normalized.substring(0, normalized.length() - 1);
+            }
+            return normalized.isEmpty() ? null : normalized;
+        } catch (Exception error) {
+            return null;
+        }
     }
 
     /**

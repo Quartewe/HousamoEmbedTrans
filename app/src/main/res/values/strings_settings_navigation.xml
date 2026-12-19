@@ -204,6 +204,7 @@
     <string name="settings_error_low_less_than_mentioned">The secondary-character threshold must be at least the name-only threshold.</string>
     <string name="settings_error_preset_field_required">%1$s is required.</string>
     <string name="settings_error_preset_url_placeholder">The service URL still contains an unfilled placeholder.</string>
+    <string name="settings_error_api_key_host_changed">The service host changed. Re-enter the API key for this host or clear the field.</string>
     <string name="settings_prompt_title">Prompt drafts</string>
     <string name="settings_prompt_subtitle">Edit natural-language instructions. Protocol, input and output rules remain fixed.</string>
     <string name="settings_prompt_translation_tab">Translation prompt</string>
