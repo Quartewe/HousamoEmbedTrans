@@ -14,16 +14,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.ProtocolException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -459,6 +465,44 @@ public final class TranslationApiClient {
         if ("anthropic".equals(normalizedProtocol)) {
             endpoint = appendQuery(endpoint, "limit=1000");
         }
+        Set<String> modelIds = new LinkedHashSet<>();
+        Set<String> pageTokens = new HashSet<>();
+        String pageToken = "";
+        do {
+            String pageEndpoint = endpoint;
+            if (!pageToken.isEmpty()) {
+                if (!pageTokens.add(pageToken)) {
+                    throw new IOException("provider repeated a model-list page token");
+                }
+                pageEndpoint = modelListPageEndpoint(endpoint, pageToken);
+            }
+            String responseBody = requestModelListPage(
+                normalizedProtocol,
+                pageEndpoint,
+                apiKey,
+                authStyle,
+                extraHeaders
+            );
+            modelIds.addAll(ProviderWire.parseModelListPage(responseBody, normalizedProtocol));
+            pageToken = ProviderWire.GOOGLE.equals(normalizedProtocol)
+                ? ProviderWire.nextModelPageToken(responseBody)
+                : "";
+        } while (!pageToken.isEmpty());
+        if (modelIds.isEmpty()) {
+            throw new IllegalArgumentException(
+                "model list response contains no model IDs"
+            );
+        }
+        return new ArrayList<>(modelIds);
+    }
+
+    private static String requestModelListPage(
+        String protocol,
+        String endpoint,
+        String apiKey,
+        String authStyle,
+        Map<String, String> extraHeaders
+    ) throws Exception {
         HttpURLConnection connection = openConnection(endpoint);
         String key = apiKey == null ? "" : apiKey.trim();
 
@@ -475,7 +519,7 @@ public final class TranslationApiClient {
             applyWireHeaders(
                 connection,
                 ProviderWire.modelListHeaders(
-                    normalizedProtocol,
+                    protocol,
                     key,
                     ProviderSession.userAgent(BuildConfig.VERSION_NAME),
                     authStyle,
@@ -504,7 +548,7 @@ public final class TranslationApiClient {
                         + truncate(redactSecret(responseBody, key), 4096)
                 );
             }
-            return parseModelIds(responseBody, normalizedProtocol);
+            return responseBody;
         } finally {
             connection.disconnect();
         }
@@ -1294,11 +1338,6 @@ public final class TranslationApiClient {
         connection.setRequestProperty("Referer", "about:blank");
     }
 
-    private static List<String> parseModelIds(String responseBody, String protocol)
-        throws Exception {
-        return ProviderWire.parseModelIds(responseBody, protocol);
-    }
-
     public static boolean isRetryableNetworkException(Throwable error) {
         Throwable current = error;
         while (current != null) {
@@ -1353,6 +1392,18 @@ public final class TranslationApiClient {
 
     private static String appendQuery(String url, String query) {
         return url + (url.contains("?") ? "&" : "?") + query;
+    }
+
+    static String modelListPageEndpoint(String endpoint, String pageToken) {
+        return appendQuery(endpoint, "pageToken=" + encodeQueryValue(pageToken));
+    }
+
+    private static String encodeQueryValue(String value) {
+        try {
+            return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
+        } catch (UnsupportedEncodingException impossible) {
+            throw new IllegalStateException("UTF-8 is unavailable", impossible);
+        }
     }
 
     private static String formatElapsed(long elapsedMs) {

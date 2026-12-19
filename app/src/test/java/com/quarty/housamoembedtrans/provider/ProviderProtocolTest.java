@@ -310,6 +310,46 @@ public class ProviderProtocolTest {
     }
 
     @Test
+    public void modelListKeepsOnlyTextGenerationModels() throws Exception {
+        // Chat models share no single type: Anthropic says "model", OpenCode "chat", Vercel AI
+        // Gateway "language", and OpenRouter sends no type, so only known non-chat types go.
+        for (String chatType : new String[] {"", "chat", "model", "language", "evaluation"}) {
+            assertEquals(
+                "type=" + chatType,
+                List.of("keep"),
+                ProviderWire.parseModelIds(catalog(chatType, "keep"), ProviderWire.OPENAI)
+            );
+        }
+        // Types observed in the OpenCode and Vercel AI Gateway model catalogs.
+        for (String otherType : new String[] {
+            "decision", "embedding", "image", "video", "speech", "transcription", "realtime", "reranking"
+        }) {
+            assertTrue(
+                "type=" + otherType,
+                ProviderWire.parseModelListPage(catalog(otherType, "drop"), ProviderWire.OPENAI)
+                    .isEmpty()
+            );
+        }
+    }
+
+    @Test
+    public void geminiModelListFollowsPageTokens() throws Exception {
+        String models = "https://generativelanguage.googleapis.com/v1beta/models";
+        assertEquals(
+            models + "?pageToken=a%20b%2B%2F%3D",
+            TranslationApiClient.modelListPageEndpoint(models, "a b+/=")
+        );
+        JSONObject lastPage = new JSONObject()
+            .put("models", new JSONArray())
+            .put("nextPageToken", JSONObject.NULL);
+        assertEquals("", ProviderWire.nextModelPageToken(lastPage.toString()));
+        assertEquals("", ProviderWire.nextModelPageToken("{\"models\":[]}"));
+        assertTrue(
+            ProviderWire.parseModelListPage(lastPage.toString(), ProviderWire.GOOGLE).isEmpty()
+        );
+    }
+
+    @Test
     public void completeAndStreamParsers() throws Exception {
         ProviderWire.ParsedText openAi = ProviderWire.parseComplete(
             ProviderWire.OPENAI,
@@ -409,6 +449,46 @@ public class ProviderProtocolTest {
         );
         assertTrue(google.streamTerminated);
         assertEquals("stop", google.stopReason);
+    }
+
+    @Test
+    public void explicitJsonNullValuesRemainAbsent() throws Exception {
+        JSONObject candidate = new JSONObject()
+            .put("finishReason", JSONObject.NULL)
+            .put("content", new JSONObject().put(
+                "parts",
+                new JSONArray().put(new JSONObject().put("text", "plain"))
+            ));
+        JSONObject response = new JSONObject()
+            .put("promptFeedback", new JSONObject().put("blockReason", JSONObject.NULL))
+            .put("candidates", new JSONArray().put(candidate));
+
+        ProviderWire.ParsedText parsed = ProviderWire.parseComplete(
+            ProviderWire.GOOGLE,
+            response,
+            true
+        );
+        assertEquals("plain", parsed.text);
+        assertEquals("", parsed.stopReason);
+        candidate.put("finishReason", "FINISH_REASON_UNSPECIFIED");
+        assertEquals("", ProviderWire.parseComplete(
+            ProviderWire.GOOGLE,
+            response,
+            true
+        ).stopReason);
+
+        ProviderWire.StreamProgress progress = new ProviderWire.StreamProgress();
+        assertEquals("", ProviderWire.parseStreamEvent(
+            ProviderWire.OPENAI_RESPONSES,
+            "response.output_text.delta",
+            new JSONObject()
+                .put("type", "response.output_text.delta")
+                .put("delta", JSONObject.NULL)
+                .toString(),
+            progress,
+            false
+        ));
+        assertFalse(progress.sawText);
     }
 
     @Test
@@ -529,5 +609,13 @@ public class ProviderProtocolTest {
             "low",
             2048
         );
+    }
+
+    private static String catalog(String type, String id) throws Exception {
+        JSONObject model = new JSONObject().put("id", id);
+        if (!type.isEmpty()) {
+            model.put("type", type);
+        }
+        return new JSONObject().put("data", new JSONArray().put(model)).toString();
     }
 }

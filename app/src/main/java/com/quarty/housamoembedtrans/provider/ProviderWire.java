@@ -368,6 +368,18 @@ public final class ProviderWire {
     }
 
     public static List<String> parseModelIds(String responseBody, String protocol) throws Exception {
+        return parseModelIds(responseBody, protocol, true);
+    }
+
+    static List<String> parseModelListPage(String responseBody, String protocol) throws Exception {
+        return parseModelIds(responseBody, protocol, false);
+    }
+
+    private static List<String> parseModelIds(
+        String responseBody,
+        String protocol,
+        boolean requireModelIds
+    ) throws Exception {
         JSONObject response = new JSONObject(responseBody);
         Set<String> uniqueIds = new LinkedHashSet<>();
         JSONArray data = response.optJSONArray("data");
@@ -405,12 +417,16 @@ public final class ProviderWire {
                 }
             }
         }
-        if (uniqueIds.isEmpty()) {
+        if (requireModelIds && uniqueIds.isEmpty()) {
             throw new IllegalArgumentException(
                 "model list response contains no model IDs"
             );
         }
         return new ArrayList<>(uniqueIds);
+    }
+
+    public static String nextModelPageToken(String responseBody) throws Exception {
+        return jsonString(new JSONObject(responseBody), "nextPageToken", "").trim();
     }
 
     private static void addModelId(Set<String> ids, String id) {
@@ -421,8 +437,8 @@ public final class ProviderWire {
     }
 
     private static boolean isChatModel(JSONObject model, String protocol) {
-        String type = jsonString(model, "type", "");
-        if (!type.isEmpty() && !"chat".equalsIgnoreCase(type)) {
+        String type = jsonString(model, "type", "").toLowerCase(Locale.ROOT);
+        if (isNonChatModelType(type)) {
             return false;
         }
         JSONArray methods = GOOGLE.equals(protocol)
@@ -438,6 +454,22 @@ public final class ProviderWire {
             }
         }
         return false;
+    }
+
+    /**
+     * Catalog {@code type} values that are not conversational text models, as published by
+     * OpenCode and Vercel AI Gateway. Every other type stays listed: Anthropic labels chat
+     * models {@code model}, and catalogs without {@code type} are left untouched.
+     */
+    private static boolean isNonChatModelType(String type) {
+        return "decision".equals(type)
+            || "embedding".equals(type)
+            || "image".equals(type)
+            || "video".equals(type)
+            || "speech".equals(type)
+            || "transcription".equals(type)
+            || "realtime".equals(type)
+            || "reranking".equals(type);
     }
 
     private static void applyExtraHeaders(
