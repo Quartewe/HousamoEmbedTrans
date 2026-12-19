@@ -87,7 +87,8 @@ public final class ProviderCatalog {
         resolved = replaceToken(resolved, FIELD_ACCOUNT, fields);
         resolved = replaceToken(resolved, FIELD_GATEWAY, fields);
         if (resolved.indexOf('{') >= 0) {
-            throw new IllegalArgumentException(
+            throw new PlaceholderException(
+                null,
                 "provider URL still contains an unfilled placeholder"
             );
         }
@@ -102,9 +103,25 @@ public final class ProviderCatalog {
         String value = fields == null ? "" : fields.optString(field, "").trim();
         if (value.isEmpty() || value.indexOf('/') >= 0 || value.indexOf(' ') >= 0
             || value.indexOf('{') >= 0) {
-            throw new IllegalArgumentException("provider field " + field + " is missing");
+            throw new PlaceholderException(
+                field,
+                "provider field " + field + " is missing"
+            );
         }
         return url.replace(token, value);
+    }
+
+    /**
+     * A preset URL that cannot be resolved. {@code field} names the field that is
+     * missing, or is null when a placeholder is not a preset field.
+     */
+    public static final class PlaceholderException extends IllegalArgumentException {
+        public final String field;
+
+        PlaceholderException(String field, String message) {
+            super(message);
+            this.field = field;
+        }
     }
 
     private static final ProviderPreset[] PRESETS = {

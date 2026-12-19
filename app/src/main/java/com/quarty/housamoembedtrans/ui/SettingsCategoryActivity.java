@@ -1489,10 +1489,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                     presetFields()
                 );
             } catch (Exception error) {
-                throw new ValidationException(
-                    presetValidationField(safeMessage(error)),
-                    safeMessage(error)
-                );
+                throw presetValidationError(error);
             }
         }
         if (!SettingsCategory.CHARACTER_MATCHING.equals(definition.id)) {
@@ -1713,20 +1710,37 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         return fields;
     }
 
-    /** The input a placeholder failure belongs to. A hidden input defers to the base URL field. */
-    private EditText presetValidationField(String message) {
-        for (String field : new String[] {
-            ProviderCatalog.FIELD_RESOURCE,
-            ProviderCatalog.FIELD_ACCOUNT,
-            ProviderCatalog.FIELD_GATEWAY
-        }) {
-            View row = rows.get("preset-" + field);
-            if (message.contains("field " + field)
-                && row != null && row.getVisibility() == View.VISIBLE) {
-                return (EditText) controls.get("preset-" + field);
-            }
+    /** Places a placeholder failure on its own input while that input is shown, else on the URL. */
+    private ValidationException presetValidationError(Exception error) {
+        EditText baseUrl = (EditText) controls.get("base-url");
+        if (!(error instanceof ProviderCatalog.PlaceholderException)) {
+            return new ValidationException(baseUrl, safeMessage(error));
         }
-        return (EditText) controls.get("base-url");
+        String field = ((ProviderCatalog.PlaceholderException) error).field;
+        if (field == null) {
+            return new ValidationException(
+                baseUrl,
+                getString(R.string.settings_error_preset_url_placeholder)
+            );
+        }
+        View row = rows.get("preset-" + field);
+        EditText input = row != null && row.getVisibility() == View.VISIBLE
+            ? (EditText) controls.get("preset-" + field)
+            : baseUrl;
+        return new ValidationException(
+            input,
+            getString(R.string.settings_error_preset_field_required, presetFieldLabel(field))
+        );
+    }
+
+    private String presetFieldLabel(String field) {
+        if (ProviderCatalog.FIELD_RESOURCE.equals(field)) {
+            return getString(R.string.settings_field_preset_resource);
+        }
+        if (ProviderCatalog.FIELD_ACCOUNT.equals(field)) {
+            return getString(R.string.settings_field_preset_account);
+        }
+        return getString(R.string.settings_field_preset_gateway);
     }
 
     private boolean hasField(String id) {

@@ -202,6 +202,8 @@
     <string name="settings_error_range">Enter a value within the allowed range.</string>
     <string name="settings_error_high_less_than_mid">High relevance must be at least medium relevance.</string>
     <string name="settings_error_low_less_than_mentioned">The secondary-character threshold must be at least the name-only threshold.</string>
+    <string name="settings_error_preset_field_required">%1$s is required.</string>
+    <string name="settings_error_preset_url_placeholder">The service URL still contains an unfilled placeholder.</string>
     <string name="settings_prompt_title">Prompt drafts</string>
     <string name="settings_prompt_subtitle">Edit natural-language instructions. Protocol, input and output rules remain fixed.</string>
     <string name="settings_prompt_translation_tab">Translation prompt</string>

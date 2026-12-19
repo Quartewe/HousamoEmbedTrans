@@ -136,9 +136,25 @@ public class ProviderPresetTest {
                 "https://{resource}.openai.azure.com/openai/v1",
                 new JSONObject()
             );
-        } catch (IllegalArgumentException expected) {
+        } catch (ProviderCatalog.PlaceholderException expected) {
+            assertEquals("resource", expected.field);
             return;
         }
         throw new AssertionError("empty Azure resource was accepted");
+    }
+
+    @Test
+    public void anUnknownPlaceholderReportsNoField() throws Exception {
+        try {
+            ProviderCatalog.resolveBaseUrl(
+                "custom",
+                "https://proxy.example/{tenant}/v1",
+                new JSONObject()
+            );
+        } catch (ProviderCatalog.PlaceholderException expected) {
+            assertNull(expected.field);
+            return;
+        }
+        throw new AssertionError("an unknown placeholder was accepted");
     }
 }
