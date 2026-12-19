@@ -1039,7 +1039,12 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             if ("provider-preset".equals(spec.id)) {
                 applyProviderPreset(state.codes[which]);
             } else if ("protocol".equals(spec.id) && hasField("provider-preset")) {
-                setSelectValue("provider-preset", ProviderCatalog.CUSTOM);
+                ProviderPreset preset = ProviderCatalog.find(
+                    selectedCodeById("provider-preset")
+                );
+                if (preset != null && !preset.protocol.equals(state.codes[which])) {
+                    setSelectValue("provider-preset", ProviderCatalog.CUSTOM);
+                }
             }
             updateConditionalVisibility();
             updateSaveButton();
@@ -1306,7 +1311,10 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             return;
         }
         EditText keyInput = (EditText) controls.get("api-key");
-        if (keyInput != null && presetHostChanged(preset, textOf(keyInput))) {
+        if (keyInput != null && presetHostChanged(
+            textOf((EditText) controls.get("base-url")),
+            preset.baseUrl
+        )) {
             setTextValue("api-key", "");
         }
         setSelectValue("protocol", preset.protocol);
@@ -1314,19 +1322,19 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         setTextValue("model", preset.defaultModel);
     }
 
-    private boolean presetHostChanged(ProviderPreset preset, String configuredBaseUrl) {
-        String currentHost = presetHost(resolveBaseUrlValue());
-        String nextHost = presetHost(preset.baseUrl);
-        if (configuredBaseUrl != null && !configuredBaseUrl.trim().isEmpty()
-            && !configuredBaseUrl.contains("{")) {
-            nextHost = presetHost(configuredBaseUrl);
-        }
+    private boolean presetHostChanged(String currentBaseUrl, String nextBaseUrl) {
+        String currentHost = presetHost(currentBaseUrl);
+        String nextHost = presetHost(nextBaseUrl);
         return currentHost == null || nextHost == null || !currentHost.equals(nextHost);
     }
 
     private String presetHost(String url) {
         try {
-            return new java.net.URI(url).getHost();
+            String normalizedUrl = url == null ? "" : url
+                .replace("{resource}", "provider")
+                .replace("{account}", "provider")
+                .replace("{gateway}", "provider");
+            return new java.net.URI(normalizedUrl).getHost();
         } catch (Exception error) {
             return null;
         }
@@ -1470,17 +1478,19 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         if (isContinuationCategory() && isChecked("dedicated-api")) {
             requireText((EditText) controls.get("model"));
         }
-        if (hasField("provider-preset") && !hasField("continuation-enabled")) {
+        if (hasField("provider-preset")
+            && (!isContinuationCategory() || isChecked("dedicated-api"))) {
             String presetId = selectedCodeById("provider-preset");
+            String configuredBaseUrl = textOf((EditText) controls.get("base-url"));
             try {
                 ProviderCatalog.resolveBaseUrl(
                     presetId,
-                    textOf((EditText) controls.get("base-url")),
+                    configuredBaseUrl,
                     presetFields()
                 );
             } catch (Exception error) {
                 throw new ValidationException(
-                    (EditText) controls.get("provider-preset"),
+                    presetValidationField(safeMessage(error)),
                     safeMessage(error)
                 );
             }
@@ -1695,20 +1705,28 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         }
     }
 
-    private String resolveBaseUrlValue() {
-        try {
-            return formBaseUrl();
-        } catch (RuntimeException error) {
-            return textOf((EditText) controls.get("base-url"));
-        }
-    }
-
     private JSONObject presetFields() throws org.json.JSONException {
         JSONObject fields = new JSONObject();
         fields.put(ProviderCatalog.FIELD_RESOURCE, textOf((EditText) controls.get("preset-resource")));
         fields.put(ProviderCatalog.FIELD_ACCOUNT, textOf((EditText) controls.get("preset-account")));
         fields.put(ProviderCatalog.FIELD_GATEWAY, textOf((EditText) controls.get("preset-gateway")));
         return fields;
+    }
+
+    /** The input a placeholder failure belongs to. A hidden input defers to the base URL field. */
+    private EditText presetValidationField(String message) {
+        for (String field : new String[] {
+            ProviderCatalog.FIELD_RESOURCE,
+            ProviderCatalog.FIELD_ACCOUNT,
+            ProviderCatalog.FIELD_GATEWAY
+        }) {
+            View row = rows.get("preset-" + field);
+            if (message.contains("field " + field)
+                && row != null && row.getVisibility() == View.VISIBLE) {
+                return (EditText) controls.get("preset-" + field);
+            }
+        }
+        return (EditText) controls.get("base-url");
     }
 
     private boolean hasField(String id) {
