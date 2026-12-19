@@ -24,7 +24,6 @@ import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +43,8 @@ public final class TranslationApiClient {
     private static final int MODEL_READ_TIMEOUT_MS = 60_000;
     private static final int TRANSLATION_READ_TIMEOUT_MS = 300_000;
     private static final int MAX_MODEL_RESPONSE_BYTES = 4 * 1024 * 1024;
+    /** Bounds a hostile or broken catalog that keeps returning page tokens. */
+    private static final int MAX_MODEL_LIST_PAGES = 100;
     private static final int MAX_ERROR_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_TRANSLATION_RESPONSE_BYTES = 32 * 1024 * 1024;
     private static final long RETRY_BASE_DELAY_MS = 1_000L;
@@ -466,16 +467,17 @@ public final class TranslationApiClient {
             endpoint = appendQuery(endpoint, "limit=1000");
         }
         Set<String> modelIds = new LinkedHashSet<>();
-        Set<String> pageTokens = new HashSet<>();
         String pageToken = "";
+        int pages = 0;
         do {
-            String pageEndpoint = endpoint;
-            if (!pageToken.isEmpty()) {
-                if (!pageTokens.add(pageToken)) {
-                    throw new IOException("provider repeated a model-list page token");
-                }
-                pageEndpoint = modelListPageEndpoint(endpoint, pageToken);
+            if (++pages > MAX_MODEL_LIST_PAGES) {
+                throw new IOException(
+                    "provider returned more than " + MAX_MODEL_LIST_PAGES + " model-list pages"
+                );
             }
+            String pageEndpoint = pageToken.isEmpty()
+                ? endpoint
+                : modelListPageEndpoint(endpoint, pageToken);
             String responseBody = requestModelListPage(
                 normalizedProtocol,
                 pageEndpoint,
