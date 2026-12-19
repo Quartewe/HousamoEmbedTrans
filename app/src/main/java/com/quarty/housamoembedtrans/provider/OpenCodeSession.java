@@ -19,6 +19,7 @@ import java.util.Locale;
  */
 public final class OpenCodeSession {
     public static final String HEADER = "x-opencode-session";
+    public static final String COMMAND_CODE_HEADER = "CommandCode-Session-Id";
     public static final String KIND_GENERATION = "generation";
     public static final String KIND_MODELS = "models";
 
@@ -71,16 +72,18 @@ public final class OpenCodeSession {
     }
 
     /**
-     * Session header for one HTTP call, or null when this call must not send it.
-     * Only generation requests to a recognized OpenCode Go endpoint receive the
-     * header. Model lists, decision and embedding calls never do.
+     * Stable session id for one generation call, or null when this call must not
+     * send it. OpenCode Go and CommandCode generation endpoints receive it under
+     * their respective header names. Model lists, decision and embedding calls
+     * never do.
      */
     public static String sessionHeader(
         String kind,
         String endpoint,
         String taskScope
     ) {
-        if (!KIND_GENERATION.equals(kind) || !isGoEndpoint(endpoint)) {
+        if (!KIND_GENERATION.equals(kind)
+            || !(isGoEndpoint(endpoint) || isCommandCodeEndpoint(endpoint))) {
             return null;
         }
         return idFor(taskScope);
@@ -96,6 +99,19 @@ public final class OpenCodeSession {
             return false;
         }
         return goRoot(uri.getPath()) != null;
+    }
+
+    /**
+     * True for CommandCode provider generation endpoints, which use their own
+     * {@code CommandCode-Session-Id} header.
+     */
+    public static boolean isCommandCodeEndpoint(String endpoint) {
+        URI uri = parseHttpUri(endpoint);
+        if (uri == null || !isCommandCodeHost(uri.getHost())) {
+            return false;
+        }
+        String path = uri.getPath();
+        return path != null && path.startsWith("/provider/");
     }
 
     private static String scope(String kind, String requestId) {
@@ -134,7 +150,21 @@ public final class OpenCodeSession {
         if (normalized.endsWith(".")) {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
-        return "opencode.ai".equals(normalized) || normalized.endsWith(".opencode.ai");
+        return "opencode.ai".equals(normalized)
+            || normalized.endsWith(".opencode.ai");
+    }
+
+    private static boolean isCommandCodeHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        String normalized = host.toLowerCase(Locale.ROOT);
+        if (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return "commandcode.ai".equals(normalized)
+            || normalized.endsWith(".commandcode.ai")
+            || "newapi.cocoabrew.cc".equals(normalized);
     }
 
     /** Returns the matched Go path prefix, or null. The character after the token must be a boundary. */
