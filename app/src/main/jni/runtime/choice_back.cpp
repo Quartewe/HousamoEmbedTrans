@@ -2,6 +2,7 @@
 #include "runtime/utage_runtime.hpp"
 #include "runtime/continuation_player.hpp"
 #include "runtime/story_controls.hpp"
+#include "runtime/story_layout.hpp"
 #include "housamo.hpp"
 #include "shadowhook.h"
 #include "bridge/jni_bridge.hpp"
@@ -295,6 +296,7 @@ bool CancelLoad() {
 void NewSession(void* value, bool start) {
     bool cancelled = CancelLoad();
     het::story_controls::EndSession();
+    het::story_layout::EndSession();
     continuation::EndSession();
     {
         std::lock_guard<std::mutex> lock(mailboxMutex);

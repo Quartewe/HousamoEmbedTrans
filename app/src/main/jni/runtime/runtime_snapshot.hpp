@@ -104,6 +104,7 @@ struct MethodAddresses {
     uintptr_t init_base = 0;
     uintptr_t init_text = 0;
     uintptr_t page_text_change = 0;
+    uintptr_t message_text_changed = 0;
     uintptr_t show_selection = 0;
     uintptr_t remake_text = 0;
     uintptr_t ugui_selection_init = 0;
@@ -132,7 +133,24 @@ struct Layout {
 };
 
 
+// Managed Utage calls use runtime_invoke, including boxed value results.
+struct StoryLayoutMethods {
+    const void* text = nullptr;
+    const void* generator = nullptr;
+    const void* line_height = nullptr;
+    const void* refresh = nullptr;
+    const void* lines = nullptr;
+    const void* over = nullptr;
+    const void* height = nullptr;
+    const void* max_font = nullptr;
+    const void* ruby = nullptr;
+    const void* ruby_scale = nullptr;
+    const void* letters = nullptr;
+    const void* set_letters = nullptr;
+};
+
 struct RuntimeSnapshot {
+    StoryLayoutMethods story_layout;
     MethodAddresses methods;
     Layout layout;
     ChoiceBackAddresses choice_back;

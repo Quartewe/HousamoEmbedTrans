@@ -317,6 +317,13 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             fieldsContainer.addView(createStylePreviewCard());
         }
         for (FieldSpec spec : fieldsFor(definition.id)) {
+            if ("show-story-auto-button".equals(spec.id)) {
+                TextView heading = labelView(R.string.settings_story_section);
+                heading.setAccessibilityHeading(true);
+                heading.setTextColor(getColor(R.color.het_primary_strong));
+                heading.setPadding(dp(8), dp(20), dp(8), dp(6));
+                fieldsContainer.addView(heading);
+            }
             View row = createField(spec);
             rows.put(spec.id, row);
             fieldsContainer.addView(row);
@@ -782,7 +789,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             slider.setValueFrom((float) spec.min);
             slider.setValueTo((float) spec.max);
             slider.setStepSize((float) spec.step);
-            if ("dialogue-target".equals(spec.id) || "story-auto-speed".equals(spec.id)) {
+            if ("dialogue-target".equals(spec.id) || "story-auto-speed".equals(spec.id)
+                || "story-min-font".equals(spec.id)) {
                 slider.setLabelFormatter(value -> formatSliderValue(spec, value));
             }
             slider.setTrackHeight(dp(6));
@@ -1007,8 +1015,10 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     private void showChoicePicker(FieldSpec spec, TextView chooser) {
         ChoiceState state = (ChoiceState) chooser.getTag();
         String[] labels = choiceLabels(state);
-        StyledPopupMenu popup = new StyledPopupMenu(this, chooser, Gravity.END)
-            .setWrapContentWidth();
+        StyledPopupMenu popup = new StyledPopupMenu(this, chooser, Gravity.END);
+        if (!"story-layout".equals(spec.id)) {
+            popup.setWrapContentWidth();
+        }
         for (int index = 0; index < labels.length; index++) {
             MenuItem item = popup.getMenu().add(
                 Menu.NONE,
@@ -1174,7 +1184,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     }
 
     private String formatSliderValue(FieldSpec spec, float value) {
-        if ("story-auto-speed".equals(spec.id)) {
+        if ("story-auto-speed".equals(spec.id) || "story-min-font".equals(spec.id)) {
             return java.text.NumberFormat.getPercentInstance().format(value / 100.0);
         }
         if ("dialogue-target".equals(spec.id) && value == 0) {
@@ -1223,6 +1233,17 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     }
 
     private void updateConditionalVisibility() {
+        if (hasField("story-layout")) {
+            boolean height = Boolean.parseBoolean(selectedCodeById("story-layout"));
+            boolean auto = Boolean.parseBoolean(selectedCodeById("story-height-mode"));
+            setRowVisibility("story-auto-speed", isChecked("show-story-auto-button"));
+            setRowVisibility("story-height-mode", height);
+            setRowVisibility("story-max-lines", height && auto);
+            setRowVisibility("story-fixed-lines", height && !auto);
+            setRowVisibility("story-letter-spacing", !height);
+            setRowVisibility("story-line-spacing", !height);
+            setRowVisibility("story-min-font", !height);
+        }
         if (hasField("continuation-enabled")) {
             boolean enabled = isChecked("continuation-enabled");
             for (String id : new String[]{"allow-character", "allow-background", "allow-choices", "three-step"}) {
@@ -1389,7 +1410,11 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                     );
                     value = requireText(custom);
                 }
-                putPath(updatedSettings, spec.path, value);
+                if ("story-layout".equals(spec.id) || "story-height-mode".equals(spec.id)) {
+                    putPath(updatedSettings, spec.path, Boolean.parseBoolean(value));
+                } else {
+                    putPath(updatedSettings, spec.path, value);
+                }
             } else if (spec.type == TYPE_SECRET) {
                 // API key has its own durable store and never enters config.json.
                 // An empty value is meaningful: it clears a previously saved key.
@@ -1828,7 +1853,26 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 bool("overwrite-existing-json", R.string.settings_field_overwrite_existing_json, R.string.settings_field_hint_overwrite_existing_json, new String[] {"OverwriteExistingJson"}),
                 slider("scene-worker-count", R.string.settings_field_scene_worker_count, R.string.settings_field_hint_scene_worker_count, new String[] {"SceneWorkerCount"}, 1, 4, 1, true),
                 select("conflict-resolution-mode", R.string.settings_field_conflict_resolution_mode, R.string.settings_field_hint_conflict_resolution_mode,
-                    new String[] {"manual", "game", "het"}, new int[] {R.string.settings_option_conflict_manual, R.string.settings_option_conflict_game, R.string.settings_option_conflict_het}, new String[] {"SceneSync", "ConflictResolutionMode"})
+                    new String[] {"manual", "game", "het"}, new int[] {R.string.settings_option_conflict_manual, R.string.settings_option_conflict_game, R.string.settings_option_conflict_het}, new String[] {"SceneSync", "ConflictResolutionMode"}),
+                bool("show-story-auto-button", R.string.settings_field_show_story_auto_button, R.string.settings_hint_show_story_auto_button, new String[] {"ShowStoryAutoButton"}),
+                slider("story-auto-speed", R.string.settings_field_story_auto_speed, R.string.settings_hint_story_auto_speed, new String[] {"StoryAutoSpeedPercent"}, 0, 100, 1, true),
+                bool("show-story-text-mode-button", R.string.settings_field_show_story_text_mode_button, R.string.settings_hint_show_story_text_mode_button, new String[] {"ShowStoryTextModeButton"}),
+                select("story-layout", R.string.settings_story_layout, R.string.settings_story_layout_hint,
+                    new String[] {"false", "true"}, new int[] {R.string.settings_story_typography, R.string.settings_story_height},
+                    new String[] {"StoryLayout", "AdjustWindowHeight"}),
+                select("story-height-mode", R.string.settings_story_height_mode, R.string.settings_story_height_hint,
+                    new String[] {"true", "false"}, new int[] {R.string.settings_story_auto, R.string.settings_story_fixed},
+                    new String[] {"StoryLayout", "AutoAdjustHeight"}),
+                slider("story-max-lines", R.string.settings_story_max_lines, R.string.settings_story_max_hint,
+                    new String[] {"StoryLayout", "MaxExtraLines"}, 1, 3, 1, true),
+                slider("story-fixed-lines", R.string.settings_story_fixed_lines, R.string.settings_story_fixed_hint,
+                    new String[] {"StoryLayout", "FixedExtraLines"}, 1, 3, 1, true),
+                bool("story-letter-spacing", R.string.settings_story_letters, R.string.settings_story_letters_hint,
+                    new String[] {"StoryLayout", "AllowLetterSpacingReduction"}),
+                bool("story-line-spacing", R.string.settings_story_lines, R.string.settings_story_lines_hint,
+                    new String[] {"StoryLayout", "AllowLineSpacingReduction"}),
+                slider("story-min-font", R.string.settings_story_font, R.string.settings_story_font_hint,
+                    new String[] {"StoryLayout", "MinFontSizePercent"}, 60, 100, 1, true)
             );
         }
         if (SettingsCategory.CONTEXT_SUMMARY.equals(categoryId)) {
@@ -1863,9 +1907,6 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             );
         }
         return Arrays.asList(
-            bool("show-story-auto-button", R.string.settings_field_show_story_auto_button, R.string.settings_hint_show_story_auto_button, new String[] {"ShowStoryAutoButton"}),
-            bool("show-story-text-mode-button", R.string.settings_field_show_story_text_mode_button, R.string.settings_hint_show_story_text_mode_button, new String[] {"ShowStoryTextModeButton"}),
-            slider("story-auto-speed", R.string.settings_field_story_auto_speed, R.string.settings_hint_story_auto_speed, new String[] {"StoryAutoSpeedPercent"}, 0, 100, 1, true),
             bool("enable-parse-only-debug", R.string.settings_field_enable_parse_only_debug, R.string.settings_field_hint_enable_parse_only_debug, new String[] {"EnableParseOnlyDebug"}),
             bool("enable-failed-api-response-dump", R.string.settings_field_enable_failed_api_response_dump, R.string.settings_field_hint_enable_failed_api_response_dump, new String[] {"EnableFailedApiResponseDump"}),
             bool("enable-api-body-logging", R.string.settings_field_enable_api_body_logging, R.string.settings_field_hint_enable_api_body_logging, new String[] {"EnableApiBodyLogging"}),

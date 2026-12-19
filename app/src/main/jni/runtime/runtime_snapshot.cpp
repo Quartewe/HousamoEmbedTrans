@@ -147,8 +147,8 @@ struct Builder {
         if (found) api.class_has_references(found);
         return found;
     }
-    const void* Method(void* cls, const char* name, std::initializer_list<const char*> parameters,
-                       uintptr_t& address, const char* return_type, bool is_static = false) {
+    const void* ManagedMethod(void* cls, const char* name, std::initializer_list<const char*> parameters,
+                              const char* return_type, bool is_static = false) {
         if (!cls) return nullptr;
         const void* found = nullptr; void* iter = nullptr;
         while (const void* m = api.class_get_methods(cls, &iter)) {
@@ -172,6 +172,13 @@ struct Builder {
             || api.TypeName(api.method_get_return_type(found)) != return_type) {
             Fail("method receiver/return signature changed: " + label); return nullptr;
         }
+        return found;
+    }
+    const void* Method(void* cls, const char* name, std::initializer_list<const char*> parameters,
+                       uintptr_t& address, const char* return_type, bool is_static = false) {
+        const void* found = ManagedMethod(cls, name, parameters, return_type, is_static);
+        if (!found) return nullptr;
+        const std::string label = std::string(api.class_get_name(cls)) + "." + name;
         if (std::strcmp(return_type, "System.Void") != 0 && std::strcmp(return_type, "System.Boolean") != 0) {
             void* returned = api.class_from_type(api.method_get_return_type(found));
             if (!returned || api.class_is_valuetype(returned)) {
@@ -331,6 +338,29 @@ struct Builder {
                     return Fail("Dictionary Entry fields overlap");
         return true;
     }
+    bool ResolveStoryLayout() {
+        void* window = Class("Utage", "AdvUguiMessageWindow");
+        void* text = Class("Utage", "UguiNovelText");
+        void* generator = Class("Utage", "UguiNovelTextGenerator");
+        void* line = Class("Utage", "UguiNovelTextLine");
+        if (!Method(window, "OnTextChanged", {"Utage.AdvMessageWindow"},
+                    result.methods.message_text_changed, "System.Void")) return false;
+        auto& m = result.story_layout;
+        m.text = ManagedMethod(window, "get_Text", {}, "Utage.UguiNovelText");
+        m.generator = ManagedMethod(text, "get_TextGenerator", {}, "Utage.UguiNovelTextGenerator");
+        m.line_height = ManagedMethod(text, "GetTotalLineHeight", {"System.Int32"}, "System.Int32");
+        m.refresh = ManagedMethod(generator, "RefreshAll", {}, "System.Void");
+        m.lines = ManagedMethod(generator, "get_LineDataList", {}, "System.Collections.Generic.List<Utage.UguiNovelTextLine>");
+        m.over = ManagedMethod(line, "get_IsOver", {}, "System.Boolean");
+        m.height = ManagedMethod(line, "get_TotalHeight", {}, "System.Single");
+        m.max_font = ManagedMethod(line, "get_MaxFontSize", {}, "System.Int32");
+        m.ruby = ManagedMethod(line, "get_RubyCharacters", {}, "System.Collections.Generic.List<Utage.UguiNovelTextCharacter>");
+        m.ruby_scale = ManagedMethod(generator, "get_RubySizeScale", {}, "System.Single");
+        m.letters = ManagedMethod(generator, "get_LetterSpaceSize", {}, "System.Single");
+        m.set_letters = ManagedMethod(generator, "set_LetterSpaceSize", {"System.Single"}, "System.Void");
+        return m.text && m.generator && m.line_height && m.refresh && m.lines && m.over &&
+               m.height && m.max_font && m.ruby && m.ruby_scale && m.letters && m.set_letters;
+    }
     bool Build() {
         if (!api.Load(image, error)) return false;
         void* object = Class("System", "Object"); if (!object) return false;
@@ -341,6 +371,7 @@ struct Builder {
         result.array_length = api.array_length;
         uintptr_t execute = 0;
         if (!Method(Class("UnityEngine", "UnitySynchronizationContext"), "ExecuteTasks", {}, execute, "System.Void", true)) return false;
+        if (!ResolveStoryLayout()) return false;
         auto& m = result.methods; auto& c = result.choice_back; auto& t = c.continuation;
 #define M(ns, cls, method, slot, ret, ...) if (!Method(Class(ns, cls), method, {__VA_ARGS__}, slot, ret)) return false
         M("Utage", "AdvDataManager", "FindScenarioData", m.find_scenario_data, "Utage.AdvScenarioData", "System.String");

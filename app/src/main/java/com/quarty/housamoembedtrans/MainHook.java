@@ -1325,6 +1325,9 @@ public class MainHook {
         boolean showStoryAutoButton;
         boolean showStoryTextModeButton;
         float storyAutoSpeed;
+        boolean adjustWindowHeight, autoAdjustHeight;
+        boolean allowLetterSpacingReduction, allowLineSpacingReduction;
+        int minFontSizePercent, maxExtraLines, fixedExtraLines;
         boolean overwriteExistingJson;
         String targetLanguage;
     }
@@ -1518,6 +1521,14 @@ public class MainHook {
         config.showStoryAutoButton = userSettings.getBoolean("ShowStoryAutoButton");
         config.showStoryTextModeButton = userSettings.getBoolean("ShowStoryTextModeButton");
         config.storyAutoSpeed = userSettings.getInt("StoryAutoSpeedPercent") / 100f;
+        JSONObject layout = userSettings.getJSONObject("StoryLayout");
+        config.adjustWindowHeight = layout.getBoolean("AdjustWindowHeight");
+        config.autoAdjustHeight = layout.getBoolean("AutoAdjustHeight");
+        config.allowLetterSpacingReduction = layout.getBoolean("AllowLetterSpacingReduction");
+        config.allowLineSpacingReduction = layout.getBoolean("AllowLineSpacingReduction");
+        config.minFontSizePercent = layout.getInt("MinFontSizePercent");
+        config.maxExtraLines = layout.getInt("MaxExtraLines");
+        config.fixedExtraLines = layout.getInt("FixedExtraLines");
         config.enablePageRecTasks = config.enablePageRecDebug && !config.enableParseOnlyDebug;
         config.overwriteExistingJson = Init_OverwriteExistingJson(userConfig);
         config.targetLanguage = Init_TargetLanguage(userConfig);
@@ -2478,6 +2489,13 @@ public class MainHook {
                 startup.showStoryAutoButton,
                 startup.showStoryTextModeButton,
                 startup.storyAutoSpeed,
+                startup.adjustWindowHeight,
+                startup.autoAdjustHeight,
+                startup.allowLetterSpacingReduction,
+                startup.allowLineSpacingReduction,
+                startup.minFontSizePercent,
+                startup.maxExtraLines,
+                startup.fixedExtraLines,
                 startup.overwriteExistingJson,
                 startup.targetLanguage,
                 chardictJson,
@@ -2633,6 +2651,13 @@ public class MainHook {
         boolean showStoryAutoButton,
         boolean showStoryTextModeButton,
         float storyAutoSpeed,
+        boolean adjustWindowHeight,
+        boolean autoAdjustHeight,
+        boolean allowLetterSpacingReduction,
+        boolean allowLineSpacingReduction,
+        int minFontSizePercent,
+        int maxExtraLines,
+        int fixedExtraLines,
         boolean overwriteExistingJson,
         String targetLanguage,
         String chardictJson,
