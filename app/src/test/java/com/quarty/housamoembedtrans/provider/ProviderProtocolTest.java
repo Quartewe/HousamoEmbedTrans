@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -209,6 +210,15 @@ public class ProviderProtocolTest {
             )
         );
         assertEquals(
+            "https://relay.example/v1beta/models/gemini-2.0-pro:generateContent",
+            ProviderWire.resolveGenerationEndpoint(
+                ProviderWire.GOOGLE,
+                "https://relay.example/v1beta/models/gemini-1.5-flash:generateContent",
+                "models/gemini-2.0-pro",
+                false
+            )
+        );
+        assertEquals(
             "https://api.z.ai/api/coding/paas/v4/chat/completions",
             ProviderWire.resolveGenerationEndpoint(
                 ProviderWire.OPENAI,
@@ -399,6 +409,57 @@ public class ProviderProtocolTest {
         );
         assertTrue(google.streamTerminated);
         assertEquals("stop", google.stopReason);
+    }
+
+    @Test
+    public void responsesDispatchKeepsStreamedTextStateUntilCompletion() throws Exception {
+        List<String> emitted = new ArrayList<>();
+        TranslationApiClient.StreamListener listener = new TranslationApiClient.StreamListener() {
+            @Override
+            public void onAttemptStarted(int attemptNumber) { }
+
+            @Override
+            public void onTextDelta(String text) {
+                emitted.add(text);
+            }
+
+            @Override
+            public void onStreamCompleted(String stopReason) { }
+        };
+        TranslationApiClient.ProviderStreamState state =
+            new TranslationApiClient.ProviderStreamState();
+        String delta = new JSONObject()
+            .put("type", "response.output_text.delta")
+            .put("delta", "A")
+            .toString();
+        JSONObject outputText = new JSONObject()
+            .put("type", "output_text")
+            .put("text", "AB");
+        JSONObject message = new JSONObject()
+            .put("type", "message")
+            .put("content", new JSONArray().put(outputText));
+        JSONObject completed = new JSONObject()
+            .put("type", "response.completed")
+            .put("response", new JSONObject()
+                .put("status", "completed")
+                .put("output", new JSONArray().put(message)));
+
+        TranslationApiClient.dispatchProviderEvent(
+            ProviderWire.OPENAI_RESPONSES,
+            "response.output_text.delta",
+            delta,
+            listener,
+            state
+        );
+        TranslationApiClient.dispatchProviderEvent(
+            ProviderWire.OPENAI_RESPONSES,
+            "response.completed",
+            completed.toString(),
+            listener,
+            state
+        );
+
+        assertEquals(java.util.Collections.singletonList("A"), emitted);
     }
 
     @Test

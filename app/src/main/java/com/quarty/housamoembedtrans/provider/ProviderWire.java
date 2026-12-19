@@ -698,15 +698,15 @@ public final class ProviderWire {
         String base = baseUrl == null || baseUrl.isEmpty() ? GOOGLE_ORIGIN : baseUrl;
         base = stripTrailingSlashes(base);
         String url;
-        if (base.contains(":streamGenerateContent")) {
+        if (base.contains("/models/")) {
+            int models = base.indexOf("/models/");
+            String prefix = base.substring(0, models + "/models/".length());
+            String modelId = normalizeGoogleModelId(model);
+            url = prefix + urlEncode(modelId) + ":" + method;
+        } else if (base.contains(":streamGenerateContent")) {
             url = base.replace(":streamGenerateContent", ":" + method);
         } else if (base.contains(":generateContent")) {
             url = base.replace(":generateContent", ":" + method);
-        } else if (base.contains("/models/")) {
-            int models = base.indexOf("/models/");
-            int suffix = base.indexOf(':', models);
-            String prefix = suffix >= 0 ? base.substring(0, suffix) : base;
-            url = prefix + ":" + method;
         } else {
             String modelId = normalizeGoogleModelId(model);
             url = base + "/models/" + urlEncode(modelId) + ":" + method;

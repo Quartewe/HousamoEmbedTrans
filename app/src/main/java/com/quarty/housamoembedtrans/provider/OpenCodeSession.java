@@ -72,18 +72,16 @@ public final class OpenCodeSession {
     }
 
     /**
-     * Stable session id for one generation call, or null when this call must not
-     * send it. OpenCode Go and CommandCode generation endpoints receive it under
-     * their respective header names. Model lists, decision and embedding calls
-     * never do.
+     * Stable session id for one OpenCode Go generation call, or null when this
+     * call must not send it. Model lists, decision, embedding and other provider
+     * endpoints never receive the OpenCode session header.
      */
     public static String sessionHeader(
         String kind,
         String endpoint,
         String taskScope
     ) {
-        if (!KIND_GENERATION.equals(kind)
-            || !(isGoEndpoint(endpoint) || isCommandCodeEndpoint(endpoint))) {
+        if (!KIND_GENERATION.equals(kind) || !isGoEndpoint(endpoint)) {
             return null;
         }
         return idFor(taskScope);
@@ -178,27 +176,18 @@ public final class OpenCodeSession {
         if (inference != null) {
             return inference;
         }
-        if ("/go".equals(value) || value.startsWith("/go/")) {
-            return "/go";
-        }
         return null;
     }
 
     private static String boundedPrefix(String path, String token) {
         String lower = path.toLowerCase(Locale.ROOT);
         String needle = token.toLowerCase(Locale.ROOT);
-        int from = 0;
-        while (from < lower.length()) {
-            int at = lower.indexOf(needle, from);
-            if (at < 0) {
-                return null;
-            }
-            int end = at + needle.length();
-            if (end == lower.length() || lower.charAt(end) == '/') {
-                return path.substring(0, end);
-            }
-            from = at + 1;
+        if (!lower.startsWith(needle)) {
+            return null;
         }
-        return null;
+        int end = needle.length();
+        return end == lower.length() || lower.charAt(end) == '/'
+            ? path.substring(0, end)
+            : null;
     }
 }

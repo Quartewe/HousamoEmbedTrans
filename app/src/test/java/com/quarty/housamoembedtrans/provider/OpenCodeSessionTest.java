@@ -2,6 +2,8 @@ package com.quarty.housamoembedtrans.provider;
 
 import org.junit.Test;
 
+import java.util.Map;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -66,6 +68,15 @@ public class OpenCodeSessionTest {
             "https://opencode.ai/inference/google/v1/chat/completions"
         ));
         assertFalse(OpenCodeSession.isGoEndpoint(
+            "https://opencode.ai/prefix/zen/go/v1/chat/completions"
+        ));
+        assertFalse(OpenCodeSession.isGoEndpoint(
+            "https://opencode.ai/inference/goose/v1/chat/completions"
+        ));
+        assertFalse(OpenCodeSession.isGoEndpoint(
+            "https://opencode.ai/go/v1/chat/completions"
+        ));
+        assertFalse(OpenCodeSession.isGoEndpoint(
             "https://api.openai.com/v1/chat/completions"
         ));
         assertFalse(OpenCodeSession.isGoEndpoint(
@@ -90,6 +101,42 @@ public class OpenCodeSessionTest {
             "https://api.openai.com/v1/chat/completions",
             OpenCodeSession.translationTask("job-7")
         ));
+    }
+
+    @Test
+    public void generationHeadersUseTheProviderSpecificSessionHeader() throws Exception {
+        org.json.JSONObject api = new org.json.JSONObject()
+            .put("Protocol", "openai")
+            .put("BaseUrl", "https://example.com/v1")
+            .put("Model", "demo");
+        TranslationConfig config = TranslationConfig.fromUserSettings(
+            new org.json.JSONObject().put("TranslationApi", api),
+            "secret",
+            "rules"
+        );
+        String scope = OpenCodeSession.translationTask("job-7");
+        assertTrue(OpenCodeSession.isCommandCodeEndpoint(
+            "https://api.commandcode.ai/provider/v1/chat/completions"
+        ));
+
+        Map<String, String> commandCode = TranslationApiClient.generationHeaderMap(
+            config,
+            false,
+            "https://api.commandcode.ai/provider/v1/chat/completions",
+            scope
+        );
+        assertEquals(OpenCodeSession.idFor(scope),
+            commandCode.get(OpenCodeSession.COMMAND_CODE_HEADER));
+        assertFalse(commandCode.containsKey(OpenCodeSession.HEADER));
+
+        Map<String, String> openCode = TranslationApiClient.generationHeaderMap(
+            config,
+            false,
+            CHAT,
+            scope
+        );
+        assertEquals(OpenCodeSession.idFor(scope), openCode.get(OpenCodeSession.HEADER));
+        assertFalse(openCode.containsKey(OpenCodeSession.COMMAND_CODE_HEADER));
     }
 
     @Test

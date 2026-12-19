@@ -425,7 +425,7 @@ public final class TranslationApiClient {
         }
     }
 
-    private static final class ProviderStreamState {
+    static final class ProviderStreamState {
         private boolean terminalEventSeen;
         private boolean streamTerminated;
         private String stopReason = "";
@@ -1015,7 +1015,7 @@ public final class TranslationApiClient {
         }
     }
 
-    private static void dispatchProviderEvent(
+    static void dispatchProviderEvent(
         String protocol,
         String eventName,
         String data,
