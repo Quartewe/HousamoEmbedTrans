@@ -429,6 +429,7 @@ public final class TranslationApiClient {
         private boolean terminalEventSeen;
         private boolean streamTerminated;
         private String stopReason = "";
+        private boolean sawText;
     }
 
     private TranslationApiClient() {
@@ -438,7 +439,9 @@ public final class TranslationApiClient {
     public static List<String> listModels(
         String protocol,
         String configuredBaseUrl,
-        String apiKey
+        String apiKey,
+        String authStyle,
+        Map<String, String> extraHeaders
     ) throws Exception {
         String normalizedProtocol = protocol == null
             ? ""
@@ -475,8 +478,8 @@ public final class TranslationApiClient {
                     normalizedProtocol,
                     key,
                     OpenCodeSession.userAgent(BuildConfig.VERSION_NAME),
-                    null,
-                    null
+                    authStyle,
+                    extraHeaders
                 )
             );
 
@@ -1051,7 +1054,11 @@ public final class TranslationApiClient {
         state.terminalEventSeen = true;
         state.streamTerminated = true;
         if (!parsed.text.isEmpty()) {
-            listener.onTextDelta(parsed.text);
+            try {
+                listener.onTextDelta(parsed.text);
+            } catch (Exception e) {
+                throw new ListenerFailure(e);
+            }
         }
     }
 
@@ -1066,6 +1073,7 @@ public final class TranslationApiClient {
         progress.stopReason = state.stopReason;
         progress.terminalEventSeen = state.terminalEventSeen;
         progress.streamTerminated = state.streamTerminated;
+        progress.sawText = state.sawText;
         String text;
         try {
             text = ProviderWire.parseStreamEvent(
@@ -1081,8 +1089,13 @@ public final class TranslationApiClient {
         state.stopReason = progress.stopReason;
         state.terminalEventSeen = progress.terminalEventSeen;
         state.streamTerminated = progress.streamTerminated;
+        state.sawText = progress.sawText;
         if (!text.isEmpty()) {
-            listener.onTextDelta(text);
+            try {
+                listener.onTextDelta(text);
+            } catch (Exception e) {
+                throw new ListenerFailure(e);
+            }
         }
     }
 

@@ -3,8 +3,8 @@ package com.quarty.housamoembedtrans.provider;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -59,6 +59,18 @@ public final class ProviderWire {
         public boolean streamTerminated;
         public String stopReason = "";
         public boolean sawText;
+    }
+
+    /** Recognizes a preset base URL that already ends in a version or compatibility path. */
+    public static boolean hasExplicitApiPath(String configuredBaseUrl) {
+        String baseUrl = stripTrailingSlashes(configuredBaseUrl);
+        return baseUrl.contains("/v1")
+            || baseUrl.endsWith("/v4")
+            || baseUrl.endsWith("/compat")
+            || baseUrl.endsWith("/responses")
+            || baseUrl.endsWith("/messages")
+            || baseUrl.endsWith("/chat/completions")
+            || baseUrl.endsWith("/models");
     }
 
     public static final class ParsedText {
@@ -131,6 +143,7 @@ public final class ProviderWire {
         boolean streaming
     ) {
         String baseUrl = configuredBaseUrl == null ? "" : configuredBaseUrl.trim();
+        boolean explicitApiPath = hasExplicitApiPath(baseUrl);
         if (OPENAI.equals(protocol)) {
             if (baseUrl.isEmpty()) {
                 baseUrl = OPENAI_ORIGIN;
@@ -141,7 +154,7 @@ public final class ProviderWire {
             }
             return baseUrl.endsWith("/v1")
                 ? baseUrl + "/chat/completions"
-                : baseUrl + "/v1/chat/completions";
+                : baseUrl + (explicitApiPath ? "/chat/completions" : "/v1/chat/completions");
         }
         if (ANTHROPIC.equals(protocol)) {
             if (baseUrl.isEmpty()) {
@@ -153,7 +166,7 @@ public final class ProviderWire {
             }
             return baseUrl.endsWith("/v1")
                 ? baseUrl + "/messages"
-                : baseUrl + "/v1/messages";
+                : baseUrl + (explicitApiPath ? "/messages" : "/v1/messages");
         }
         if (OPENAI_RESPONSES.equals(protocol)) {
             if (baseUrl.isEmpty()) {
@@ -169,7 +182,7 @@ public final class ProviderWire {
             }
             return baseUrl.endsWith("/v1")
                 ? baseUrl + "/responses"
-                : baseUrl + "/v1/responses";
+                : baseUrl + (explicitApiPath ? "/responses" : "/v1/responses");
         }
         if (!GOOGLE.equals(protocol)) {
             throw new IllegalArgumentException("unsupported API protocol: " + protocol);
@@ -182,6 +195,7 @@ public final class ProviderWire {
             throw new IllegalArgumentException("unsupported API protocol: " + protocol);
         }
         String baseUrl = configuredBaseUrl == null ? "" : configuredBaseUrl.trim();
+        boolean explicitApiPath = hasExplicitApiPath(baseUrl);
         if (GOOGLE.equals(protocol)) {
             return googleModelsEndpoint(baseUrl);
         }
@@ -204,7 +218,7 @@ public final class ProviderWire {
         }
         return baseUrl.endsWith("/v1")
             ? baseUrl + "/models"
-            : baseUrl + "/v1/models";
+            : baseUrl + (explicitApiPath ? "/models" : "/v1/models");
     }
 
     public static final String AUTH_BEARER = "bearer";
@@ -340,7 +354,7 @@ public final class ProviderWire {
                 if (model == null) {
                     continue;
                 }
-                addModelId(uniqueIds, model.optString("id", ""));
+                addModelId(uniqueIds, jsonString(model, "id", ""));
             }
         }
         if (uniqueIds.isEmpty()) {
@@ -351,9 +365,9 @@ public final class ProviderWire {
                     if (model == null) {
                         continue;
                     }
-                    String name = model.optString("name", "");
+                    String name = jsonString(model, "name", "");
                     if (name.isEmpty()) {
-                        name = model.optString("id", "");
+                        name = jsonString(model, "id", "");
                     }
                     if (name.startsWith("models/")) {
                         name = name.substring("models/".length());
@@ -606,6 +620,11 @@ public final class ProviderWire {
         }
     }
 
+    private static String jsonString(JSONObject object, String key, String fallback) {
+        Object value = object == null ? null : object.opt(key);
+        return value instanceof String ? (String) value : fallback;
+    }
+
     private static String googleThinkingLevel(String effort) {
         if (effort == null) {
             return "HIGH";
@@ -678,7 +697,11 @@ public final class ProviderWire {
     }
 
     private static String urlEncode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+        try {
+            return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
+        } catch (UnsupportedEncodingException impossible) {
+            throw new IllegalStateException("UTF-8 is unavailable", impossible);
+        }
     }
 
     private static ParsedText parseOpenAiComplete(JSONObject response, boolean strictStop)
@@ -689,7 +712,7 @@ public final class ProviderWire {
             && !message.getString("refusal").isEmpty()) {
             throw new AbnormalStop("refusal");
         }
-        if (strictStop && "content_filter".equals(choice.optString("finish_reason"))) {
+        if (strictStop && "content_filter".equals(jsonString(choice, "finish_reason", ""))) {
             throw new AbnormalStop("content_filter");
         }
         Object content = message.opt("content");
@@ -698,12 +721,12 @@ public final class ProviderWire {
                 "provider response message.content must be a string"
             );
         }
-        return new ParsedText((String) content, choice.optString("finish_reason", ""));
+        return new ParsedText((String) content, jsonString(choice, "finish_reason", ""));
     }
 
     private static ParsedText parseResponsesComplete(JSONObject response, boolean strictStop)
         throws Exception {
-        String status = response.optString("status", "");
+        String status = jsonString(response, "status", "");
         if ("failed".equals(status) || "cancelled".equals(status)) {
             throw new IllegalArgumentException("provider returned an error response");
         }
@@ -715,7 +738,7 @@ public final class ProviderWire {
         if (strictStop && "content_filter".equals(stop)) {
             throw new AbnormalStop("content_filter");
         }
-        if (stop.isEmpty() && !extracted.text.isEmpty()) {
+        if (!strictStop && stop.isEmpty() && !extracted.text.isEmpty()) {
             stop = "stop";
         }
         return new ParsedText(extracted.text, stop);
@@ -726,7 +749,7 @@ public final class ProviderWire {
         StringBuilder content = new StringBuilder();
         for (int index = 0; index < blocks.length(); index++) {
             JSONObject block = blocks.getJSONObject(index);
-            if ("text".equals(block.optString("type", ""))) {
+            if ("text".equals(jsonString(block, "type", ""))) {
                 Object value = block.opt("text");
                 if (!(value instanceof String)) {
                     throw new IllegalArgumentException(
@@ -736,7 +759,7 @@ public final class ProviderWire {
                 content.append((String) value);
             }
         }
-        return new ParsedText(content.toString(), response.optString("stop_reason", ""));
+        return new ParsedText(content.toString(), jsonString(response, "stop_reason", ""));
     }
 
     private static ParsedText parseGoogleComplete(JSONObject response, boolean strictStop)
@@ -752,7 +775,7 @@ public final class ProviderWire {
             throw new AbnormalStop("content_filter");
         }
         String stop = extracted.stopReason;
-        if (stop.isEmpty() && !extracted.text.isEmpty()) {
+        if (!strictStop && stop.isEmpty() && !extracted.text.isEmpty()) {
             stop = "stop";
         }
         return new ParsedText(extracted.text, stop);
@@ -767,7 +790,7 @@ public final class ProviderWire {
         JSONObject error = event.optJSONObject("error");
         if (error != null) {
             throw new IllegalArgumentException(
-                "provider stream error: " + error.optString("message", error.toString())
+                "provider stream error: " + jsonString(error, "message", error.toString())
             );
         }
         JSONArray choices = event.optJSONArray("choices");
@@ -809,24 +832,24 @@ public final class ProviderWire {
         boolean strictStop
     ) throws Exception {
         JSONObject event = new JSONObject(data);
-        String type = event.optString("type", eventName == null ? "" : eventName);
+        String type = jsonString(event, "type", eventName == null ? "" : eventName);
         if ("error".equals(type)) {
             throw new IllegalArgumentException(
-                "provider stream error: " + event.optString("message", event.toString())
+                "provider stream error: " + jsonString(event, "message", event.toString())
             );
         }
         if ("response.failed".equals(type)) {
             throw new IllegalArgumentException("provider returned an error response");
         }
         if ("response.output_text.delta".equals(type)) {
-            String delta = event.optString("delta", "");
+            String delta = jsonString(event, "delta", "");
             if (!delta.isEmpty()) {
                 progress.sawText = true;
             }
             return delta;
         }
         if ("response.refusal.delta".equals(type)) {
-            if (strictStop && !event.optString("delta", "").isEmpty()) {
+            if (strictStop && !jsonString(event, "delta", "").isEmpty()) {
                 throw new AbnormalStop("refusal");
             }
             return "";
@@ -840,7 +863,7 @@ public final class ProviderWire {
             if (strictStop && extracted.refusal) {
                 throw new AbnormalStop("refusal");
             }
-            progress.stopReason = responsesStop(response.optString("status", ""), response);
+            progress.stopReason = responsesStop(jsonString(response, "status", ""), response);
             if (progress.stopReason.isEmpty() && "response.completed".equals(type)) {
                 progress.stopReason = "stop";
             }
@@ -864,20 +887,20 @@ public final class ProviderWire {
         StreamProgress progress
     ) throws Exception {
         JSONObject event = new JSONObject(data);
-        String type = event.optString("type", eventName == null ? "" : eventName);
+        String type = jsonString(event, "type", eventName == null ? "" : eventName);
         if ("error".equals(type)) {
             JSONObject error = event.optJSONObject("error");
             throw new IllegalArgumentException(
                 "provider stream error: "
                     + (error == null
                         ? event.toString()
-                        : error.optString("message", error.toString()))
+                        : jsonString(error, "message", error.toString()))
             );
         }
         if ("content_block_delta".equals(type)) {
             JSONObject delta = event.optJSONObject("delta");
-            if (delta != null && "text_delta".equals(delta.optString("type", ""))) {
-                String text = delta.optString("text", "");
+            if (delta != null && "text_delta".equals(jsonString(delta, "type", ""))) {
+                String text = jsonString(delta, "text", "");
                 if (!text.isEmpty()) {
                     progress.sawText = true;
                     return text;
@@ -888,7 +911,7 @@ public final class ProviderWire {
         if ("message_delta".equals(type)) {
             JSONObject delta = event.optJSONObject("delta");
             if (delta != null) {
-                progress.stopReason = delta.optString("stop_reason", progress.stopReason);
+                progress.stopReason = jsonString(delta, "stop_reason", progress.stopReason);
             }
             return "";
         }
@@ -908,7 +931,7 @@ public final class ProviderWire {
         if (event.has("error") && !event.isNull("error")) {
             Object error = event.get("error");
             String message = error instanceof JSONObject
-                ? ((JSONObject) error).optString("message", error.toString())
+                ? jsonString((JSONObject) error, "message", error.toString())
                 : String.valueOf(error);
             throw new IllegalArgumentException("provider stream error: " + message);
         }
@@ -942,7 +965,7 @@ public final class ProviderWire {
         }
         if ("incomplete".equals(status)) {
             JSONObject details = response.optJSONObject("incomplete_details");
-            String reason = details == null ? "" : details.optString("reason", "");
+            String reason = jsonString(details, "reason", "");
             if ("max_output_tokens".equals(reason)) {
                 return "length";
             }
@@ -971,7 +994,7 @@ public final class ProviderWire {
         if (output != null) {
             for (int index = 0; index < output.length(); index++) {
                 JSONObject item = output.optJSONObject(index);
-                if (item == null || !"message".equals(item.optString("type", ""))) {
+                if (item == null || !"message".equals(jsonString(item, "type", ""))) {
                     continue;
                 }
                 Object content = item.opt("content");
@@ -988,11 +1011,11 @@ public final class ProviderWire {
                     if (part == null) {
                         continue;
                     }
-                    String type = part.optString("type", "");
+                    String type = jsonString(part, "type", "");
                     if ("output_text".equals(type)) {
-                        text.append(part.optString("text", ""));
+                        text.append(jsonString(part, "text", ""));
                     } else if ("refusal".equals(type)) {
-                        String refused = part.optString("refusal", "");
+                        String refused = jsonString(part, "refusal", "");
                         if (!refused.isEmpty()) {
                             refusal = true;
                         }
@@ -1001,7 +1024,7 @@ public final class ProviderWire {
             }
         }
         if (text.length() == 0 && response.opt("output_text") instanceof String) {
-            text.append(response.optString("output_text", ""));
+            text.append(jsonString(response, "output_text", ""));
         }
         return new RefusalText(text.toString(), refusal);
     }
@@ -1040,12 +1063,12 @@ public final class ProviderWire {
                 }
             }
         }
-        return new GoogleText(text.toString(), mapGoogleStop(candidate.optString("finishReason", "")));
+        return new GoogleText(text.toString(), mapGoogleStop(jsonString(candidate, "finishReason", "")));
     }
 
     private static boolean googleBlocked(JSONObject response) {
         JSONObject feedback = response.optJSONObject("promptFeedback");
-        return feedback != null && !feedback.optString("blockReason", "").isEmpty();
+        return !jsonString(feedback, "blockReason", "").isEmpty();
     }
 
     private static String mapGoogleStop(String finishReason) {
@@ -1054,6 +1077,9 @@ public final class ProviderWire {
         }
         if ("STOP".equals(finishReason) || "stop".equals(finishReason)) {
             return "stop";
+        }
+        if ("FINISH_REASON_UNSPECIFIED".equals(finishReason)) {
+            return "";
         }
         if ("MAX_TOKENS".equals(finishReason)) {
             return "length";

@@ -565,7 +565,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                         ChoiceState state = (ChoiceState) control.getTag();
                         state.position = position;
                         ((TextView) control).setText(
-                            getString(spec.optionLabels[position])
+                            choiceLabels(state)[position]
                         );
                     }
                 }
@@ -1282,9 +1282,35 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         if (preset == null) {
             return;
         }
+        EditText keyInput = (EditText) controls.get("api-key");
+        if (keyInput != null && presetHostChanged(preset, textOf(keyInput))) {
+            setTextValue("api-key", "");
+        }
         setSelectValue("protocol", preset.protocol);
         setTextValue("base-url", preset.baseUrl);
         setTextValue("model", preset.defaultModel);
+    }
+
+    private boolean presetHostChanged(ProviderPreset preset, String configuredBaseUrl) {
+        String currentHost = presetHost(ProviderCatalog.resolveBaseUrl(
+            selectedCodeById("provider-preset"),
+            textOf((EditText) controls.get("base-url")),
+            presetFields()
+        ));
+        String nextHost = presetHost(preset.baseUrl);
+        if (configuredBaseUrl != null && !configuredBaseUrl.trim().isEmpty()
+            && !configuredBaseUrl.contains("{")) {
+            nextHost = presetHost(configuredBaseUrl);
+        }
+        return currentHost == null || nextHost == null || !currentHost.equals(nextHost);
+    }
+
+    private String presetHost(String url) {
+        try {
+            return new java.net.URI(url).getHost();
+        } catch (Exception error) {
+            return null;
+        }
     }
 
     private void setSelectValue(String id, String code) {
@@ -1525,6 +1551,10 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         final String protocol = selectedCodeById("protocol");
         final String baseUrl = formBaseUrl();
         final String apiKey = textOf((EditText) controls.get("api-key"));
+        final String presetId = hasField("provider-preset")
+            ? selectedCodeById("provider-preset")
+            : "";
+        final ProviderPreset preset = ProviderCatalog.find(presetId);
         queryModelsButton.setEnabled(false);
         queryModelsButton.setText(R.string.settings_rebuild_model_query_loading);
         if (modelQueryStatus != null) {
@@ -1536,7 +1566,9 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 List<String> models = TranslationApiClient.listModels(
                     protocol,
                     baseUrl,
-                    apiKey
+                    apiKey,
+                    preset == null ? null : preset.authStyle,
+                    preset == null ? null : preset.headers
                 );
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
@@ -1614,19 +1646,23 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         String presetId = hasField("provider-preset")
             ? selectedCodeById("provider-preset")
             : "";
-        JSONObject fields = new JSONObject();
         try {
-            fields.put(ProviderCatalog.FIELD_RESOURCE, textOf((EditText) controls.get("preset-resource")));
-            fields.put(ProviderCatalog.FIELD_ACCOUNT, textOf((EditText) controls.get("preset-account")));
-            fields.put(ProviderCatalog.FIELD_GATEWAY, textOf((EditText) controls.get("preset-gateway")));
             return ProviderCatalog.resolveBaseUrl(
                 presetId,
                 textOf((EditText) controls.get("base-url")),
-                fields
+                presetFields()
             );
         } catch (Exception error) {
             return textOf((EditText) controls.get("base-url"));
         }
+    }
+
+    private JSONObject presetFields() {
+        JSONObject fields = new JSONObject();
+        fields.put(ProviderCatalog.FIELD_RESOURCE, textOf((EditText) controls.get("preset-resource")));
+        fields.put(ProviderCatalog.FIELD_ACCOUNT, textOf((EditText) controls.get("preset-account")));
+        fields.put(ProviderCatalog.FIELD_GATEWAY, textOf((EditText) controls.get("preset-gateway")));
+        return fields;
     }
 
     private boolean hasField(String id) {

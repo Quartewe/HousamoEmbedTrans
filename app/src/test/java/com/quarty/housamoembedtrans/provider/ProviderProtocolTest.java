@@ -208,6 +208,53 @@ public class ProviderProtocolTest {
                 false
             )
         );
+        assertEquals(
+            "https://api.z.ai/api/coding/paas/v4/chat/completions",
+            ProviderWire.resolveGenerationEndpoint(
+                ProviderWire.OPENAI,
+                "https://api.z.ai/api/coding/paas/v4",
+                "glm-5.2",
+                false
+            )
+        );
+        assertEquals(
+            "https://api.z.ai/api/coding/paas/v4/models",
+            ProviderWire.resolveModelsEndpoint(
+                ProviderWire.OPENAI, "https://api.z.ai/api/coding/paas/v4"
+            )
+        );
+        assertEquals(
+            "https://gateway.ai.cloudflare.com/v1/acct/gw/compat/chat/completions",
+            ProviderWire.resolveGenerationEndpoint(
+                ProviderWire.OPENAI,
+                "https://gateway.ai.cloudflare.com/v1/acct/gw/compat",
+                "workers-ai/@cf/meta/llama",
+                false
+            )
+        );
+        assertEquals(
+            "https://gateway.ai.cloudflare.com/v1/acct/gw/compat/models",
+            ProviderWire.resolveModelsEndpoint(
+                ProviderWire.OPENAI,
+                "https://gateway.ai.cloudflare.com/v1/acct/gw/compat"
+            )
+        );
+        assertEquals(
+            "https://api.individual.githubcopilot.com/responses",
+            ProviderWire.resolveGenerationEndpoint(
+                ProviderWire.OPENAI_RESPONSES,
+                "https://api.individual.githubcopilot.com",
+                "gpt-6-luna",
+                false
+            )
+        );
+        assertEquals(
+            "https://api.individual.githubcopilot.com/models",
+            ProviderWire.resolveModelsEndpoint(
+                ProviderWire.OPENAI_RESPONSES,
+                "https://api.individual.githubcopilot.com"
+            )
+        );
     }
 
     @Test
@@ -373,6 +420,10 @@ public class ProviderProtocolTest {
             ProviderWire.GOOGLE, "goog", UA, null, null);
         assertEquals("goog", gemini.get("x-goog-api-key"));
         assertFalse(gemini.containsKey("anthropic-beta"));
+        Map<String, String> azureModels = ProviderWire.modelListHeaders(
+            ProviderWire.OPENAI_RESPONSES, "az", UA, ProviderWire.AUTH_API_KEY, null);
+        assertEquals("az", azureModels.get("api-key"));
+        assertFalse(azureModels.containsKey("Authorization"));
 
         Map<String, String> azure = ProviderWire.generationHeaders(
             ProviderWire.OPENAI_RESPONSES, "az", UA, false, ProviderWire.AUTH_API_KEY, null);

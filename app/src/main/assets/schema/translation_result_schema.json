@@ -38,7 +38,9 @@
       "type": "string",
       "enum": [
         "openai",
-        "anthropic"
+        "anthropic",
+        "openai-responses",
+        "google-generative-ai"
       ]
     },
     "model": {
