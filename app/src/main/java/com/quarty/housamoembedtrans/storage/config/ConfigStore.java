@@ -1,5 +1,6 @@
 package com.quarty.housamoembedtrans.storage.config;
 import com.quarty.housamoembedtrans.provider.ApiConcurrencySettings;
+import com.quarty.housamoembedtrans.provider.ProviderWire;
 import com.quarty.housamoembedtrans.provider.ThinkingStrength;
 import com.quarty.housamoembedtrans.management.pending.PendingProcessStore;
 import com.quarty.housamoembedtrans.management.transfer.ManagementImportRecoveryGate;
@@ -221,6 +222,12 @@ public final class ConfigStore {
         api.put("Protocol", profile.getString("Protocol"));
         api.put("BaseUrl", profile.getString("BaseUrl"));
         api.put("Model", profile.getString("Model"));
+        api.put("ProviderPreset", profile.optString("ProviderPreset", ""));
+        if (profile.has("PresetFields")) {
+            api.put("PresetFields", profile.getJSONObject("PresetFields"));
+        } else {
+            api.remove("PresetFields");
+        }
         if (profile.has("MaxTokens")) api.put("MaxTokens", profile.getInt("MaxTokens"));
         return new TranslationConfigSnapshot(config, profile.getString("ApiKey"));
     }
@@ -1025,9 +1032,10 @@ public final class ConfigStore {
 
         JSONObject translationApi = userSettings.getJSONObject("TranslationApi");
         String protocol = translationApi.getString("Protocol").trim();
-        if (!"openai".equals(protocol) && !"anthropic".equals(protocol)) {
+        if (!ProviderWire.isKnownProtocol(protocol)) {
             throw new IllegalArgumentException(
-                "UserSettings.TranslationApi.Protocol must be openai or anthropic"
+                "UserSettings.TranslationApi.Protocol must be openai, "
+                    + "openai-responses, anthropic, or google-generative-ai"
             );
         }
         translationApi.getString("BaseUrl");

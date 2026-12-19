@@ -9,6 +9,7 @@ import android.util.Base64;
 import com.quarty.housamoembedtrans.continuation.ContinuationContent;
 import com.quarty.housamoembedtrans.continuation.ContinuationWriting;
 import com.quarty.housamoembedtrans.logging.Log;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.storage.config.ConfigStore;
@@ -101,21 +102,23 @@ public final class ContinuationProvider {
             request.getJSONArray("messages").getJSONObject(0).getString("content"));
     }
 
-    static String call(TranslationConfig config, JSONObject request, TranslationApiClient.AttemptHandle handle)
+    static String call(TranslationConfig config, JSONObject request, TranslationApiClient.AttemptHandle handle,
+                       String requestId)
         throws Exception {
         JSONArray messages = request.getJSONArray("messages");
         return callRound(config, messages.getJSONObject(0).getString("content"),
-            messages.getJSONObject(1).getString("content"), handle);
+            messages.getJSONObject(1).getString("content"), handle, requestId);
     }
 
     static String writeProse(Context context, TranslationConfig config, JSONObject request, JSONObject pipeline,
-                             String rawPlan, TranslationApiClient.AttemptHandle handle) throws Exception {
+                             String rawPlan, TranslationApiClient.AttemptHandle handle, String requestId)
+        throws Exception {
         JSONObject plan = ContinuationWriting.parsePlan(rawPlan, pipeline.optBoolean("require_writing_characters", false));
         JSONObject dictionary = plan.has("writing_characters")
             ? new ConfigStore(context).loadJson(ConfigStore.CHARDICT_FILE_NAME).json : null;
         String input = ContinuationWriting.writingInput(plan, pipeline.getString("following"),
             request.getString("input"), request.getJSONObject("generation").getInt("dialogue_target"), dictionary);
-        String prose = callRound(config, pipeline.getString("writing_system"), input, handle);
+        String prose = callRound(config, pipeline.getString("writing_system"), input, handle, requestId);
         if (!ContinuationContent.hasText(prose)) {
             throw new ContinuationContent.OutputError("invalid_output", "续写第二轮没有返回短文正文");
         }
@@ -123,7 +126,8 @@ public final class ContinuationProvider {
     }
 
     static String stageProse(TranslationConfig config, JSONObject request, JSONObject pipeline,
-                             String prose, TranslationApiClient.AttemptHandle handle) throws Exception {
+                             String prose, TranslationApiClient.AttemptHandle handle, String requestId)
+        throws Exception {
         JSONObject generation = request.getJSONObject("generation");
         JSONObject permissions = new JSONObject()
             .put("allow_character", generation.getBoolean("allow_character"))
@@ -135,11 +139,12 @@ public final class ContinuationProvider {
             .put("screen", pipeline.getJSONObject("screen"))
             .put("resources", request.getJSONObject("resources"))
             .put("generation", permissions);
-        return callRound(config, pipeline.getString("staging_system"), input.toString(), handle);
+        return callRound(config, pipeline.getString("staging_system"), input.toString(), handle, requestId);
     }
 
     private static String callRound(TranslationConfig config, String system, String input,
-                                    TranslationApiClient.AttemptHandle handle) throws Exception {
+                                    TranslationApiClient.AttemptHandle handle, String requestId)
+        throws Exception {
         if (handle.isCanceled() || Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("续写调用已停止");
         }
@@ -156,7 +161,7 @@ public final class ContinuationProvider {
                 response.append(delta);
             }
             @Override public void onStreamCompleted(String stopReason) { completed[0] = true; }
-        }, 1, handle);
+        }, 1, handle, ProviderSession.translationTask(requestId));
         if (!completed[0]) throw new TranslationApiClient.IncompleteResponseException("续写响应提前结束");
         return response.toString();
     }

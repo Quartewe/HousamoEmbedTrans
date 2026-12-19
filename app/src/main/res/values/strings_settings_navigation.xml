@@ -72,7 +72,9 @@
     <string name="settings_category_api_key_set">API key set</string>
     <string name="settings_category_api_key_empty">API key not set</string>
     <string name="settings_option_openai">OpenAI-compatible</string>
+    <string name="settings_option_openai_responses">OpenAI Responses</string>
     <string name="settings_option_anthropic">Anthropic</string>
+    <string name="settings_option_google">Google Gemini</string>
     <string name="settings_option_zh_cn">Simplified Chinese</string>
     <string name="settings_option_zh_tw">Traditional Chinese</string>
     <string name="settings_option_en">English</string>
@@ -90,6 +92,15 @@
     <string name="settings_option_recovery_created_desc">Created: newest first</string>
     <string name="settings_option_recovery_started_asc">Started: oldest first</string>
     <string name="settings_option_recovery_started_desc">Started: newest first</string>
+    <string name="settings_field_provider_preset">Provider preset</string>
+    <string name="settings_field_hint_provider_preset">Select a provider to auto-fill its details. Paste the API key, and change the model if you want.</string>
+    <string name="settings_option_provider_custom">Custom endpoint</string>
+    <string name="settings_field_preset_resource">Resource name</string>
+    <string name="settings_field_hint_preset_resource">Azure resource name. It fills {resource} in the service URL.</string>
+    <string name="settings_field_preset_account">Account ID</string>
+    <string name="settings_field_hint_preset_account">Cloudflare account ID. It fills {account} in the service URL.</string>
+    <string name="settings_field_preset_gateway">Gateway ID</string>
+    <string name="settings_field_hint_preset_gateway">Cloudflare AI Gateway ID. It fills {gateway} in the service URL.</string>
     <string name="settings_field_protocol">Service protocol</string>
     <string name="settings_field_base_url">Service URL</string>
     <string name="settings_field_api_key">API key</string>
@@ -191,6 +202,8 @@
     <string name="settings_error_range">Enter a value within the allowed range.</string>
     <string name="settings_error_high_less_than_mid">High relevance must be at least medium relevance.</string>
     <string name="settings_error_low_less_than_mentioned">The secondary-character threshold must be at least the name-only threshold.</string>
+    <string name="settings_error_preset_field_required">%1$s is required.</string>
+    <string name="settings_error_preset_url_placeholder">The service URL still contains an unfilled placeholder.</string>
     <string name="settings_prompt_title">Prompt drafts</string>
     <string name="settings_prompt_subtitle">Edit natural-language instructions. Protocol, input and output rules remain fixed.</string>
     <string name="settings_prompt_translation_tab">Translation prompt</string>

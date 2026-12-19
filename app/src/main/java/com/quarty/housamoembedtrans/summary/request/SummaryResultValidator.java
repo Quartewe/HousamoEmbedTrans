@@ -1,4 +1,6 @@
 package com.quarty.housamoembedtrans.summary.request;
+
+import com.quarty.housamoembedtrans.provider.ProviderWire;
 import com.quarty.housamoembedtrans.storage.json.JsonSchemaValidator;
 
 import com.quarty.housamoembedtrans.util.IoUtils;
@@ -134,6 +136,16 @@ public final class SummaryResultValidator {
                 );
             }
             return message.optString("content", null);
+        }
+        if (ProviderWire.OPENAI_RESPONSES.equals(protocol)
+            || ProviderWire.GOOGLE.equals(protocol)) {
+            try {
+                return ProviderWire.parseComplete(protocol, response, false).text;
+            } catch (Exception e) {
+                throw new ValidationException(
+                    "summary response could not be read: " + e.getMessage()
+                );
+            }
         }
         if ("anthropic".equals(protocol)) {
             JSONArray content = response.optJSONArray("content");

@@ -1,5 +1,6 @@
 package com.quarty.housamoembedtrans.summary.request;
 import com.quarty.housamoembedtrans.provider.ProviderTokenEstimator;
+import com.quarty.housamoembedtrans.provider.ProviderWire;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.summary.policy.GroupCompressionCoordinator;
 import com.quarty.housamoembedtrans.translation.request.TranslationRequestFactory;
@@ -527,71 +528,37 @@ public final class SummaryRequestAssembler {
         String summaryPrompt,
         String userContent
     ) throws Exception {
-        boolean mergeSystem = config.shouldMergeSystemPromptIntoUser();
-        JSONObject providerRequest;
-        if ("openai".equals(config.getProtocol())) {
-            JSONArray messages = new JSONArray();
-            if (mergeSystem) {
-                messages.put(new JSONObject()
-                    .put("role", "user")
-                    .put(
-                        "content",
-                        TranslationRequestFactory.mergeSystemIntoUser(
-                            summaryPrompt,
-                            userContent
-                        )
-                    ));
-            } else {
-                messages
-                    .put(new JSONObject()
-                        .put("role", "system")
-                        .put("content", summaryPrompt))
-                    .put(new JSONObject()
-                        .put("role", "user")
-                        .put("content", userContent));
-            }
-            providerRequest = new JSONObject()
-                .put("model", config.getModel())
-                .put("stream", false)
-                .put("messages", messages);
-            if (config.shouldSendThinkingParameters()) {
-                providerRequest.put(
-                    "reasoning_effort",
-                    config.getThinkingStrength().getConfigValue()
-                );
-            }
+        String protocol = config.getProtocol();
+        Boolean stream;
+        Integer maxTokens;
+        if (ProviderWire.OPENAI.equals(protocol)) {
+            // Chat Completions summaries keep the historical body: stream false, no max_tokens.
+            stream = Boolean.FALSE;
+            maxTokens = null;
+        } else if (ProviderWire.ANTHROPIC.equals(protocol)) {
+            stream = null;
+            maxTokens = ANTHROPIC_MAX_TOKENS;
+        } else if (ProviderWire.OPENAI_RESPONSES.equals(protocol)) {
+            stream = Boolean.FALSE;
+            maxTokens = null;
+        } else if (ProviderWire.GOOGLE.equals(protocol)) {
+            stream = null;
+            maxTokens = null;
         } else {
-            JSONArray messages = new JSONArray().put(
-                new JSONObject()
-                    .put("role", "user")
-                    .put(
-                        "content",
-                        mergeSystem
-                            ? TranslationRequestFactory.mergeSystemIntoUser(
-                                summaryPrompt,
-                                userContent
-                            )
-                            : userContent
-                    )
-            );
-            providerRequest = new JSONObject()
-                .put("model", config.getModel())
-                .put("max_tokens", ANTHROPIC_MAX_TOKENS)
-                .put("messages", messages);
-            if (!mergeSystem) {
-                providerRequest.put("system", summaryPrompt);
-            }
-            if (config.shouldSendThinkingParameters()) {
-                providerRequest.put("thinking", new JSONObject()
-                    .put("type", "enabled")
-                    .put(
-                        "budget_tokens",
-                        config.getThinkingStrength()
-                            .getAnthropicBudgetTokens()
-                    ));
-            }
+            throw new IllegalArgumentException("unsupported API protocol: " + protocol);
         }
-        return providerRequest;
+        return ProviderWire.buildChatBody(
+            protocol,
+            config.getModel(),
+            summaryPrompt,
+            userContent,
+            config.shouldMergeSystemPromptIntoUser(),
+            stream,
+            maxTokens,
+            config.shouldSendThinkingParameters(),
+            config.getThinkingStrength().getConfigValue(),
+            config.getThinkingStrength().getAnthropicBudgetTokens()
+        );
     }
 
     private static String sceneSummaryText(

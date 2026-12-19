@@ -1,5 +1,6 @@
 package com.quarty.housamoembedtrans.summary.job;
 import com.quarty.housamoembedtrans.provider.ApiConcurrencyGate;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.summary.request.SummaryRequestAssembler;
@@ -182,6 +183,15 @@ public final class SummaryTaskExecutor {
     public interface Transport {
         JSONObject send(TranslationConfig config, String requestBody)
             throws Exception;
+
+        /** Summary retries pass the same task scope so the OpenCode session stays stable. */
+        default JSONObject send(
+            TranslationConfig config,
+            String requestBody,
+            String taskScope
+        ) throws Exception {
+            return send(config, requestBody);
+        }
     }
 
     /** One-shot user-visible failure notification boundary. */
@@ -517,7 +527,26 @@ public final class SummaryTaskExecutor {
             }
         };
         SnapshotLoader snapshotLoader = () -> loadSnapshot(context);
-        Transport transport = TranslationApiClient::sendSummaryRequest;
+        Transport transport = new Transport() {
+            @Override
+            public JSONObject send(TranslationConfig config, String requestBody)
+                throws Exception {
+                return TranslationApiClient.sendSummaryRequest(config, requestBody, null);
+            }
+
+            @Override
+            public JSONObject send(
+                TranslationConfig config,
+                String requestBody,
+                String taskScope
+            ) throws Exception {
+                return TranslationApiClient.sendSummaryRequest(
+                    config,
+                    requestBody,
+                    taskScope
+                );
+            }
+        };
         ErrorNotifier notifier = (requestId, ownerType, ownerId, message) -> {
             logWarn(
                 "Summary job failed requestId="
@@ -844,7 +873,8 @@ public final class SummaryTaskExecutor {
                     });
                     JSONObject providerResponse = transport.send(
                         snapshot.config,
-                        frozenBody
+                        frozenBody,
+                        ProviderSession.summaryTask(requestId)
                     );
                     providerSummary = SummaryResultValidator
                         .fromSchema(snapshot.summarySchema)

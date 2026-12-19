@@ -1,6 +1,8 @@
 package com.quarty.housamoembedtrans.ui;
 
 import com.quarty.housamoembedtrans.R;
+import com.quarty.housamoembedtrans.provider.ProviderCatalog;
+import com.quarty.housamoembedtrans.provider.ProviderPreset;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.storage.config.ConfigStore;
 
@@ -75,6 +77,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         final String[] path;
         final String[] codes;
         final int[] optionLabels;
+        final String[] literalLabels;
         final double min;
         final double max;
         final double step;
@@ -95,6 +98,27 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             int maxLength,
             boolean integerSlider
         ) {
+            this(
+                id, label, hint, type, path, codes, optionLabels, null,
+                min, max, step, maxLength, integerSlider
+            );
+        }
+
+        FieldSpec(
+            String id,
+            int label,
+            int hint,
+            int type,
+            String[] path,
+            String[] codes,
+            int[] optionLabels,
+            String[] literalLabels,
+            double min,
+            double max,
+            double step,
+            int maxLength,
+            boolean integerSlider
+        ) {
             this.id = id;
             this.label = label;
             this.hint = hint;
@@ -102,6 +126,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             this.path = path;
             this.codes = codes;
             this.optionLabels = optionLabels;
+            this.literalLabels = literalLabels;
             this.min = min;
             this.max = max;
             this.step = step;
@@ -140,11 +165,13 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     private static final class ChoiceState {
         final String[] codes;
         final int[] labels;
+        final String[] literalLabels;
         int position;
 
-        ChoiceState(String[] codes, int[] labels, int position) {
+        ChoiceState(String[] codes, int[] labels, String[] literalLabels, int position) {
             this.codes = codes;
             this.labels = labels;
+            this.literalLabels = literalLabels;
             this.position = position;
         }
     }
@@ -545,7 +572,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                         ChoiceState state = (ChoiceState) control.getTag();
                         state.position = position;
                         ((TextView) control).setText(
-                            getString(spec.optionLabels[position])
+                            choiceLabels(state)[position]
                         );
                     }
                 }
@@ -634,7 +661,9 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             // this control look like a primary action and consumes too much
             // vertical space on the 360dp layout.
             TextView chooser = new TextView(this);
-            chooser.setText(optionLabels(spec.optionLabels)[selectedIndex]);
+            chooser.setText(choiceLabels(new ChoiceState(
+                spec.codes, spec.optionLabels, spec.literalLabels, selectedIndex
+            ))[selectedIndex]);
             chooser.setTextSize(13);
             chooser.setTextColor(getColor(R.color.het_primary_strong));
             chooser.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
@@ -645,6 +674,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             chooser.setTag(new ChoiceState(
                 spec.codes,
                 spec.optionLabels,
+                spec.literalLabels,
                 selectedIndex
             ));
             row.setMinimumHeight(dp(48));
@@ -984,9 +1014,11 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
 
     private void showChoicePicker(FieldSpec spec, TextView chooser) {
         ChoiceState state = (ChoiceState) chooser.getTag();
-        String[] labels = optionLabels(state.labels);
+        String[] labels = choiceLabels(state);
         StyledPopupMenu popup = new StyledPopupMenu(this, chooser, Gravity.END);
-        if (!"story-layout".equals(spec.id)) popup.setWrapContentWidth();
+        if (!"story-layout".equals(spec.id)) {
+            popup.setWrapContentWidth();
+        }
         for (int index = 0; index < labels.length; index++) {
             MenuItem item = popup.getMenu().add(
                 Menu.NONE,
@@ -1004,6 +1036,16 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             }
             state.position = which;
             chooser.setText(labels[which]);
+            if ("provider-preset".equals(spec.id)) {
+                applyProviderPreset(state.codes[which]);
+            } else if ("protocol".equals(spec.id) && hasField("provider-preset")) {
+                ProviderPreset preset = ProviderCatalog.find(
+                    selectedCodeById("provider-preset")
+                );
+                if (preset != null && !preset.protocol.equals(state.codes[which])) {
+                    setSelectValue("provider-preset", ProviderCatalog.CUSTOM);
+                }
+            }
             updateConditionalVisibility();
             updateSaveButton();
             return true;
@@ -1217,10 +1259,13 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 }
             }
             boolean dedicatedApi = isChecked("dedicated-api");
-            for (String id : new String[]{"protocol", "base-url", "api-key", "model", "continuation-max-tokens"}) {
+            for (String id : new String[]{
+                "provider-preset", "protocol", "base-url", "api-key", "model", "continuation-max-tokens"
+            }) {
                 setRowVisibility(id, dedicatedApi);
             }
         }
+        updatePresetFieldVisibility();
         boolean streaming = isChecked("enable-streaming-response");
         setRowVisibility("repair-gradient-count", streaming);
         setRowVisibility("use-full-scene-for-repair", streaming);
@@ -1239,6 +1284,85 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                     : View.GONE
             );
         }
+    }
+
+    private void updatePresetFieldVisibility() {
+        boolean providerVisible = !hasField("continuation-enabled") || isChecked("dedicated-api");
+        ProviderPreset preset = providerVisible && hasField("provider-preset")
+            ? ProviderCatalog.find(selectedCodeById("provider-preset"))
+            : null;
+        setRowVisibility(
+            "preset-resource",
+            preset != null && preset.needsField(ProviderCatalog.FIELD_RESOURCE)
+        );
+        setRowVisibility(
+            "preset-account",
+            preset != null && preset.needsField(ProviderCatalog.FIELD_ACCOUNT)
+        );
+        setRowVisibility(
+            "preset-gateway",
+            preset != null && preset.needsField(ProviderCatalog.FIELD_GATEWAY)
+        );
+    }
+
+    private void applyProviderPreset(String id) {
+        ProviderPreset preset = ProviderCatalog.find(id);
+        if (preset == null) {
+            return;
+        }
+        EditText keyInput = (EditText) controls.get("api-key");
+        if (keyInput != null && presetHostChanged(
+            textOf((EditText) controls.get("base-url")),
+            preset.baseUrl
+        )) {
+            setTextValue("api-key", "");
+        }
+        setSelectValue("protocol", preset.protocol);
+        setTextValue("base-url", preset.baseUrl);
+        setTextValue("model", preset.defaultModel);
+    }
+
+    private boolean presetHostChanged(String currentBaseUrl, String nextBaseUrl) {
+        String currentHost = presetHost(currentBaseUrl);
+        String nextHost = presetHost(nextBaseUrl);
+        return currentHost == null || nextHost == null || !currentHost.equals(nextHost);
+    }
+
+    private String presetHost(String url) {
+        try {
+            String normalizedUrl = url == null ? "" : url
+                .replace("{resource}", "provider")
+                .replace("{account}", "provider")
+                .replace("{gateway}", "provider");
+            return new java.net.URI(normalizedUrl).getHost();
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private void setSelectValue(String id, String code) {
+        View view = controls.get(id);
+        if (!(view instanceof TextView)) {
+            return;
+        }
+        ChoiceState state = (ChoiceState) view.getTag();
+        int index = indexOf(state.codes, code);
+        state.position = index;
+        ((TextView) view).setText(choiceLabels(state)[index]);
+    }
+
+    private void setTextValue(String id, String value) {
+        View view = controls.get(id);
+        if (view instanceof EditText) {
+            ((EditText) view).setText(value == null ? "" : value);
+        }
+    }
+
+    private String[] choiceLabels(ChoiceState state) {
+        if (state.literalLabels != null) {
+            return state.literalLabels;
+        }
+        return optionLabels(state.labels);
     }
 
     private void setRowVisibility(String id, boolean visible) {
@@ -1354,6 +1478,20 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         if (isContinuationCategory() && isChecked("dedicated-api")) {
             requireText((EditText) controls.get("model"));
         }
+        if (hasField("provider-preset")
+            && (!isContinuationCategory() || isChecked("dedicated-api"))) {
+            String presetId = selectedCodeById("provider-preset");
+            String configuredBaseUrl = textOf((EditText) controls.get("base-url"));
+            try {
+                ProviderCatalog.resolveBaseUrl(
+                    presetId,
+                    configuredBaseUrl,
+                    presetFields()
+                );
+            } catch (Exception error) {
+                throw presetValidationError(error);
+            }
+        }
         if (!SettingsCategory.CHARACTER_MATCHING.equals(definition.id)) {
             return;
         }
@@ -1456,8 +1594,12 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             return;
         }
         final String protocol = selectedCodeById("protocol");
-        final String baseUrl = textOf((EditText) controls.get("base-url"));
+        final String baseUrl = formBaseUrl();
         final String apiKey = textOf((EditText) controls.get("api-key"));
+        final String presetId = hasField("provider-preset")
+            ? selectedCodeById("provider-preset")
+            : "";
+        final ProviderPreset preset = ProviderCatalog.find(presetId);
         queryModelsButton.setEnabled(false);
         queryModelsButton.setText(R.string.settings_rebuild_model_query_loading);
         if (modelQueryStatus != null) {
@@ -1469,7 +1611,9 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
                 List<String> models = TranslationApiClient.listModels(
                     protocol,
                     baseUrl,
-                    apiKey
+                    apiKey,
+                    preset == null ? null : preset.authStyle,
+                    preset == null ? null : preset.headers
                 );
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) {
@@ -1541,6 +1685,62 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             })
             .setNegativeButton(R.string.cancel_action, null)
             .show();
+    }
+
+    private String formBaseUrl() {
+        String presetId = hasField("provider-preset")
+            ? selectedCodeById("provider-preset")
+            : "";
+        try {
+            return ProviderCatalog.resolveBaseUrl(
+                presetId,
+                textOf((EditText) controls.get("base-url")),
+                presetFields()
+            );
+        } catch (Exception error) {
+            return textOf((EditText) controls.get("base-url"));
+        }
+    }
+
+    private JSONObject presetFields() throws org.json.JSONException {
+        JSONObject fields = new JSONObject();
+        fields.put(ProviderCatalog.FIELD_RESOURCE, textOf((EditText) controls.get("preset-resource")));
+        fields.put(ProviderCatalog.FIELD_ACCOUNT, textOf((EditText) controls.get("preset-account")));
+        fields.put(ProviderCatalog.FIELD_GATEWAY, textOf((EditText) controls.get("preset-gateway")));
+        return fields;
+    }
+
+    /** Places a placeholder failure on its own input while that input is shown, else on the URL. */
+    private ValidationException presetValidationError(Exception error) {
+        EditText baseUrl = (EditText) controls.get("base-url");
+        if (!(error instanceof ProviderCatalog.PlaceholderException)) {
+            return new ValidationException(baseUrl, safeMessage(error));
+        }
+        String field = ((ProviderCatalog.PlaceholderException) error).field;
+        if (field == null) {
+            return new ValidationException(
+                baseUrl,
+                getString(R.string.settings_error_preset_url_placeholder)
+            );
+        }
+        View row = rows.get("preset-" + field);
+        EditText input = row != null && row.getVisibility() == View.VISIBLE
+            ? (EditText) controls.get("preset-" + field)
+            : baseUrl;
+        return new ValidationException(
+            input,
+            getString(R.string.settings_error_preset_field_required, presetFieldLabel(field))
+        );
+    }
+
+    private String presetFieldLabel(String field) {
+        if (ProviderCatalog.FIELD_RESOURCE.equals(field)) {
+            return getString(R.string.settings_field_preset_resource);
+        }
+        if (ProviderCatalog.FIELD_ACCOUNT.equals(field)) {
+            return getString(R.string.settings_field_preset_account);
+        }
+        return getString(R.string.settings_field_preset_gateway);
     }
 
     private boolean hasField(String id) {
@@ -1631,7 +1831,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         return values;
     }
 
-    private static List<FieldSpec> fieldsFor(String categoryId) {
+    private List<FieldSpec> fieldsFor(String categoryId) {
         if (SettingsCategory.STORY_CONTINUATION.equals(categoryId)) {
             List<FieldSpec> fields = new ArrayList<>(Arrays.asList(
                 bool("continuation-enabled", R.string.continuation_enable, R.string.continuation_enable_hint,
@@ -1748,13 +1948,40 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         );
     }
 
-    private static List<FieldSpec> providerFields(String section) {
+    private List<FieldSpec> providerFields(String section) {
+        List<ProviderPreset> presets = ProviderCatalog.all();
+        String[] presetCodes = new String[presets.size() + 1];
+        String[] presetLabels = new String[presets.size() + 1];
+        presetCodes[0] = ProviderCatalog.CUSTOM;
+        presetLabels[0] = getString(R.string.settings_option_provider_custom);
+        for (int index = 0; index < presets.size(); index++) {
+            presetCodes[index + 1] = presets.get(index).id;
+            presetLabels[index + 1] = presets.get(index).name;
+        }
         return new ArrayList<>(Arrays.asList(
+            selectLiterals("provider-preset", R.string.settings_field_provider_preset,
+                R.string.settings_field_hint_provider_preset, presetCodes, presetLabels,
+                new String[]{section, "ProviderPreset"}),
             select("protocol", R.string.settings_field_protocol, R.string.settings_field_hint_protocol,
-                new String[]{"openai", "anthropic"}, new int[]{R.string.settings_option_openai, R.string.settings_option_anthropic},
+                new String[]{"openai", "openai-responses", "anthropic", "google-generative-ai"},
+                new int[]{
+                    R.string.settings_option_openai,
+                    R.string.settings_option_openai_responses,
+                    R.string.settings_option_anthropic,
+                    R.string.settings_option_google
+                },
                 new String[]{section, "Protocol"}),
             text("base-url", R.string.settings_field_base_url, R.string.settings_field_hint_base_url,
                 new String[]{section, "BaseUrl"}, 500),
+            text("preset-resource", R.string.settings_field_preset_resource,
+                R.string.settings_field_hint_preset_resource,
+                new String[]{section, "PresetFields", "resource"}, 200),
+            text("preset-account", R.string.settings_field_preset_account,
+                R.string.settings_field_hint_preset_account,
+                new String[]{section, "PresetFields", "account"}, 200),
+            text("preset-gateway", R.string.settings_field_preset_gateway,
+                R.string.settings_field_hint_preset_gateway,
+                new String[]{section, "PresetFields", "gateway"}, 200),
             secret("api-key", R.string.settings_field_api_key, R.string.settings_field_hint_api_key),
             text("model", R.string.settings_field_model, R.string.settings_field_hint_model,
                 new String[]{section, "Model"}, 200)));
@@ -1835,6 +2062,31 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
 
     private static FieldSpec select(String id, int label, int hint, String[] codes, int[] labels, String[] path) {
         return new FieldSpec(id, label, hint, TYPE_SELECT, path, codes, labels, 0, 0);
+    }
+
+    private static FieldSpec selectLiterals(
+        String id,
+        int label,
+        int hint,
+        String[] codes,
+        String[] literalLabels,
+        String[] path
+    ) {
+        return new FieldSpec(
+            id,
+            label,
+            hint,
+            TYPE_SELECT,
+            path,
+            codes,
+            null,
+            literalLabels,
+            0,
+            0,
+            0,
+            0,
+            false
+        );
     }
 
     private String readStringOrDefault(String[] path, String fallback) {

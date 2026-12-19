@@ -4,6 +4,7 @@ import com.quarty.housamoembedtrans.context.history.HistoryPayload;
 import com.quarty.housamoembedtrans.context.history.HistoryResolution;
 import com.quarty.housamoembedtrans.context.history.HistoryResolver;
 import com.quarty.housamoembedtrans.provider.ApiConcurrencyGate;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.PreparedApiRequest;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
@@ -2370,13 +2371,15 @@ public final class TranslationTaskExecutor {
                 if (!jobStore.beginContinuationCall(requestId)) {
                     throw new TranslationApiClient.IncompleteResponseException("服务在上次生成期间中断，未收到完整结果");
                 }
-                String response = ContinuationProvider.call(config, request, handle);
+                String response = ContinuationProvider.call(config, request, handle, requestId);
                 if (request.has("three_step")) {
                     JSONObject pipeline = request.getJSONObject("three_step");
                     requireActiveContinuation(handle);
-                    String prose = ContinuationProvider.writeProse(context, config, request, pipeline, response, handle);
+                    String prose = ContinuationProvider.writeProse(
+                        context, config, request, pipeline, response, handle, requestId);
                     requireActiveContinuation(handle);
-                    response = ContinuationProvider.stageProse(config, request, pipeline, prose, handle);
+                    response = ContinuationProvider.stageProse(
+                        config, request, pipeline, prose, handle, requestId);
                 }
                 // A complete valid response remains available for the shared late-cancellation archive.
                 JSONObject result = ContinuationContent.finish(request, response);
@@ -2606,7 +2609,8 @@ public final class TranslationTaskExecutor {
                             }
                         },
                         networkRetriesUsed + 1,
-                        cancellation
+                        cancellation,
+                        ProviderSession.translationTask(requestId)
                     );
                     synchronized (this) {
                         attempt.resultComplete = true;
@@ -3365,7 +3369,8 @@ public final class TranslationTaskExecutor {
                                 frozenRepairBody,
                                 repairListener,
                                 networkRetriesUsed + 1,
-                                cancellation
+                                cancellation,
+                                ProviderSession.translationTask(requestId)
                             );
                             break;
                         } catch (Exception e) {

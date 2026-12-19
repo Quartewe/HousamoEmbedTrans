@@ -128,6 +128,9 @@ dependencies {
     implementation(libs.material)
     // AndroidX AppCompat — 设置界面需要
     implementation(libs.androidx.appcompat)
+    // 主机单元测试 — 不进入 APK
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
 }
 
 // ═══════ 确保 xposed API jar 不会被打包 ═══════

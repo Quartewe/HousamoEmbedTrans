@@ -72,7 +72,9 @@
     <string name="settings_category_api_key_set">API key 已设置</string>
     <string name="settings_category_api_key_empty">API key 未设置</string>
     <string name="settings_option_openai">OpenAI 兼容</string>
+    <string name="settings_option_openai_responses">OpenAI Responses</string>
     <string name="settings_option_anthropic">Anthropic</string>
+    <string name="settings_option_google">Google Gemini</string>
     <string name="settings_option_zh_cn">简体中文</string>
     <string name="settings_option_zh_tw">繁体中文</string>
     <string name="settings_option_en">English</string>
@@ -90,6 +92,15 @@
     <string name="settings_option_recovery_created_desc">按创建时间（新到旧）</string>
     <string name="settings_option_recovery_started_asc">按开始时间（旧到新）</string>
     <string name="settings_option_recovery_started_desc">按开始时间（新到旧）</string>
+    <string name="settings_field_provider_preset">供应商预设</string>
+    <string name="settings_field_hint_provider_preset">选择供应商以自动填充相关信息。粘贴 API key，需要时再改模型。</string>
+    <string name="settings_option_provider_custom">自定义接口</string>
+    <string name="settings_field_preset_resource">资源名</string>
+    <string name="settings_field_hint_preset_resource">Azure 资源名，用来替换服务地址里的 {resource}。</string>
+    <string name="settings_field_preset_account">账户 ID</string>
+    <string name="settings_field_hint_preset_account">Cloudflare 账户 ID，用来替换服务地址里的 {account}。</string>
+    <string name="settings_field_preset_gateway">网关 ID</string>
+    <string name="settings_field_hint_preset_gateway">Cloudflare AI Gateway ID，用来替换服务地址里的 {gateway}。</string>
     <string name="settings_field_protocol">服务类型</string>
     <string name="settings_field_base_url">服务地址</string>
     <string name="settings_field_api_key">API key</string>
@@ -191,6 +202,8 @@
     <string name="settings_error_range">请输入有效范围内的数值。</string>
     <string name="settings_error_high_less_than_mid">高相关性门槛不能低于中相关性门槛。</string>
     <string name="settings_error_low_less_than_mentioned">次要角色点名门槛不能低于仅名称点名门槛。</string>
+    <string name="settings_error_preset_field_required">%1$s不能为空。</string>
+    <string name="settings_error_preset_url_placeholder">服务地址仍含有未填写的占位符。</string>
     <string name="settings_prompt_title">提示词草稿</string>
     <string name="settings_prompt_subtitle">可编辑自然语言说明；协议、输入和输出约束固定。</string>
     <string name="settings_prompt_translation_tab">翻译提示词</string>

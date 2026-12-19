@@ -3,6 +3,7 @@ import android.content.Context;
 
 import com.quarty.housamoembedtrans.context.history.HistoryPayload;
 import com.quarty.housamoembedtrans.provider.PreparedApiRequest;
+import com.quarty.housamoembedtrans.provider.ProviderWire;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.storage.config.ConfigStore;
 
@@ -360,10 +361,7 @@ public final class TranslationRequestFactory {
         String systemPrompt,
         String userContent
     ) {
-        return "<instructions>\n"
-            + systemPrompt
-            + "\n</instructions>\n\n"
-            + userContent;
+        return ProviderWire.mergeSystemIntoUser(systemPrompt, userContent);
     }
 
     private static String mainUserProtocolAnchor(
@@ -383,68 +381,21 @@ public final class TranslationRequestFactory {
     public static JSONObject buildMessageBody(
         TranslationConfig config, String systemPrompt, String userContent
     ) throws Exception {
-        boolean mergeSystem = config.shouldMergeSystemPromptIntoUser();
-        JSONObject providerRequest;
-        if ("openai".equals(config.getProtocol())) {
-            JSONArray messages = new JSONArray();
-            if (mergeSystem) {
-                messages.put(new JSONObject()
-                    .put("role", "user")
-                    .put(
-                        "content",
-                        mergeSystemIntoUser(systemPrompt, userContent)
-                    ));
-            } else {
-                messages
-                    .put(new JSONObject()
-                        .put("role", "system")
-                        .put("content", systemPrompt))
-                    .put(new JSONObject()
-                        .put("role", "user")
-                        .put("content", userContent));
-            }
-            providerRequest = new JSONObject()
-                .put("model", config.getModel())
-                .put("max_tokens", config.getMaxTokens())
-                .put("stream", config.isStreamingResponseEnabled())
-                .put("messages", messages);
-            if (config.shouldSendThinkingParameters()) {
-                providerRequest.put(
-                    "reasoning_effort",
-                    config.getThinkingStrength().getConfigValue()
-                );
-            }
-        } else {
-            JSONArray messages = new JSONArray().put(
-                new JSONObject()
-                    .put("role", "user")
-                    .put(
-                        "content",
-                        mergeSystem
-                            ? mergeSystemIntoUser(systemPrompt, userContent)
-                            : userContent
-                    )
-            );
-            providerRequest = new JSONObject()
-                .put("model", config.getModel())
-                .put("max_tokens", config.getMaxTokens())
-                .put("stream", config.isStreamingResponseEnabled())
-                .put("messages", messages);
-            if (!mergeSystem) {
-                providerRequest.put("system", systemPrompt);
-            }
-            if (config.shouldSendThinkingParameters()) {
-                providerRequest.put("thinking", new JSONObject()
-                    .put("type", "enabled")
-                    .put(
-                        "budget_tokens",
-                        config.getThinkingStrength()
-                            .getAnthropicBudgetTokens()
-                    ));
-            }
-        }
-
-        return providerRequest;
+        Boolean stream = ProviderWire.GOOGLE.equals(config.getProtocol())
+            ? null
+            : Boolean.valueOf(config.isStreamingResponseEnabled());
+        return ProviderWire.buildChatBody(
+            config.getProtocol(),
+            config.getModel(),
+            systemPrompt,
+            userContent,
+            config.shouldMergeSystemPromptIntoUser(),
+            stream,
+            config.getMaxTokens(),
+            config.shouldSendThinkingParameters(),
+            config.getThinkingStrength().getConfigValue(),
+            config.getThinkingStrength().getAnthropicBudgetTokens()
+        );
     }
 
     private static JSONObject buildBlockContext(
