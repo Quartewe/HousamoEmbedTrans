@@ -118,6 +118,16 @@ public final class TranslationConfig {
         return preset == null ? null : preset.headers;
     }
 
+    public void validatePresetCompatibility() {
+        ProviderPreset preset = ProviderCatalog.find(providerPreset);
+        if (preset == null || preset.protocol.equals(protocol)) {
+            return;
+        }
+        throw new IllegalArgumentException(
+            "provider preset does not match the selected protocol"
+        );
+    }
+
     public String getApiUrl() {
         return apiUrl;
     }
@@ -316,6 +326,7 @@ public final class TranslationConfig {
         );
 
         config.validate();
+        config.validatePresetCompatibility();
         return config;
     }
 

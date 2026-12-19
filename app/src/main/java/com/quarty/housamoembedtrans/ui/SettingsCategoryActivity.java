@@ -1028,6 +1028,8 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
             chooser.setText(labels[which]);
             if ("provider-preset".equals(spec.id)) {
                 applyProviderPreset(state.codes[which]);
+            } else if ("protocol".equals(spec.id) && hasField("provider-preset")) {
+                setSelectValue("provider-preset", ProviderCatalog.CUSTOM);
             }
             updateConditionalVisibility();
             updateSaveButton();
@@ -1292,11 +1294,7 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
     }
 
     private boolean presetHostChanged(ProviderPreset preset, String configuredBaseUrl) {
-        String currentHost = presetHost(ProviderCatalog.resolveBaseUrl(
-            selectedCodeById("provider-preset"),
-            textOf((EditText) controls.get("base-url")),
-            presetFields()
-        ));
+        String currentHost = presetHost(resolveBaseUrlValue());
         String nextHost = presetHost(preset.baseUrl);
         if (configuredBaseUrl != null && !configuredBaseUrl.trim().isEmpty()
             && !configuredBaseUrl.contains("{")) {
@@ -1446,6 +1444,21 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         throws ValidationException {
         if (isContinuationCategory() && isChecked("dedicated-api")) {
             requireText((EditText) controls.get("model"));
+        }
+        if (hasField("provider-preset") && !hasField("continuation-enabled")) {
+            String presetId = selectedCodeById("provider-preset");
+            try {
+                ProviderCatalog.resolveBaseUrl(
+                    presetId,
+                    textOf((EditText) controls.get("base-url")),
+                    presetFields()
+                );
+            } catch (Exception error) {
+                throw new ValidationException(
+                    (EditText) controls.get("provider-preset"),
+                    safeMessage(error)
+                );
+            }
         }
         if (!SettingsCategory.CHARACTER_MATCHING.equals(definition.id)) {
             return;
@@ -1657,7 +1670,15 @@ public final class SettingsCategoryActivity extends AppCompatActivity {
         }
     }
 
-    private JSONObject presetFields() {
+    private String resolveBaseUrlValue() {
+        try {
+            return formBaseUrl();
+        } catch (RuntimeException error) {
+            return textOf((EditText) controls.get("base-url"));
+        }
+    }
+
+    private JSONObject presetFields() throws org.json.JSONException {
         JSONObject fields = new JSONObject();
         fields.put(ProviderCatalog.FIELD_RESOURCE, textOf((EditText) controls.get("preset-resource")));
         fields.put(ProviderCatalog.FIELD_ACCOUNT, textOf((EditText) controls.get("preset-account")));

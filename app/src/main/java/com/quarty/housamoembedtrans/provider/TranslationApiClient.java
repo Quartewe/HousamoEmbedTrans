@@ -504,7 +504,7 @@ public final class TranslationApiClient {
                         + truncate(redactSecret(responseBody, key), 4096)
                 );
             }
-            return parseModelIds(responseBody);
+            return parseModelIds(responseBody, normalizedProtocol);
         } finally {
             connection.disconnect();
         }
@@ -1234,7 +1234,7 @@ public final class TranslationApiClient {
         );
     }
 
-    private static Map<String, String> generationHeaderMap(
+    static Map<String, String> generationHeaderMap(
         TranslationConfig config,
         boolean anthropicThinkingBeta,
         String endpoint,
@@ -1255,6 +1255,12 @@ public final class TranslationApiClient {
         );
         if (session != null) {
             headers.put(OpenCodeSession.HEADER, session);
+        } else if (OpenCodeSession.isCommandCodeEndpoint(endpoint)
+            && taskScope != null && !taskScope.isEmpty()) {
+            headers.put(
+                OpenCodeSession.COMMAND_CODE_HEADER,
+                OpenCodeSession.idFor(taskScope)
+            );
         }
         return headers;
     }
@@ -1288,9 +1294,9 @@ public final class TranslationApiClient {
         connection.setRequestProperty("Referer", "about:blank");
     }
 
-    private static List<String> parseModelIds(String responseBody)
+    private static List<String> parseModelIds(String responseBody, String protocol)
         throws Exception {
-        return ProviderWire.parseModelIds(responseBody);
+        return ProviderWire.parseModelIds(responseBody, protocol);
     }
 
     public static boolean isRetryableNetworkException(Throwable error) {

@@ -64,13 +64,26 @@ public final class ProviderWire {
     /** Recognizes a preset base URL that already ends in a version or compatibility path. */
     public static boolean hasExplicitApiPath(String configuredBaseUrl) {
         String baseUrl = stripTrailingSlashes(configuredBaseUrl);
-        return baseUrl.contains("/v1")
-            || baseUrl.endsWith("/v4")
+        return endsWithVersionPath(baseUrl)
             || baseUrl.endsWith("/compat")
             || baseUrl.endsWith("/responses")
             || baseUrl.endsWith("/messages")
             || baseUrl.endsWith("/chat/completions")
             || baseUrl.endsWith("/models");
+    }
+
+    private static boolean isRootResponsesProvider(String configuredBaseUrl) {
+        String baseUrl = stripTrailingSlashes(configuredBaseUrl);
+        return baseUrl.endsWith("api.individual.githubcopilot.com");
+    }
+
+    private static boolean endsWithVersionPath(String baseUrl) {
+        int lastSlash = baseUrl.lastIndexOf('/');
+        if (lastSlash < 0) {
+            return false;
+        }
+        String tail = baseUrl.substring(lastSlash + 1);
+        return tail.matches("v[0-9]+");
     }
 
     public static final class ParsedText {
@@ -180,6 +193,9 @@ public final class ProviderWire {
                 baseUrl = baseUrl.substring(0, baseUrl.length() - "/chat/completions".length());
                 baseUrl = stripTrailingSlashes(baseUrl);
             }
+            if (isRootResponsesProvider(baseUrl)) {
+                return baseUrl + "/responses";
+            }
             return baseUrl.endsWith("/v1")
                 ? baseUrl + "/responses"
                 : baseUrl + (explicitApiPath ? "/responses" : "/v1/responses");
@@ -215,6 +231,9 @@ public final class ProviderWire {
         baseUrl = stripTrailingSlashes(baseUrl);
         if (baseUrl.endsWith("/models")) {
             return baseUrl;
+        }
+        if (isRootResponsesProvider(baseUrl)) {
+            return baseUrl + "/models";
         }
         return baseUrl.endsWith("/v1")
             ? baseUrl + "/models"
@@ -345,6 +364,10 @@ public final class ProviderWire {
     }
 
     public static List<String> parseModelIds(String responseBody) throws Exception {
+        return parseModelIds(responseBody, null);
+    }
+
+    public static List<String> parseModelIds(String responseBody, String protocol) throws Exception {
         JSONObject response = new JSONObject(responseBody);
         Set<String> uniqueIds = new LinkedHashSet<>();
         JSONArray data = response.optJSONArray("data");
@@ -352,6 +375,9 @@ public final class ProviderWire {
             for (int index = 0; index < data.length(); index++) {
                 JSONObject model = data.optJSONObject(index);
                 if (model == null) {
+                    continue;
+                }
+                if (!isChatModel(model, protocol)) {
                     continue;
                 }
                 addModelId(uniqueIds, jsonString(model, "id", ""));
@@ -363,6 +389,9 @@ public final class ProviderWire {
                 for (int index = 0; index < models.length(); index++) {
                     JSONObject model = models.optJSONObject(index);
                     if (model == null) {
+                        continue;
+                    }
+                    if (!isChatModel(model, protocol)) {
                         continue;
                     }
                     String name = jsonString(model, "name", "");
@@ -389,6 +418,26 @@ public final class ProviderWire {
         if (!trimmed.isEmpty()) {
             ids.add(trimmed);
         }
+    }
+
+    private static boolean isChatModel(JSONObject model, String protocol) {
+        String type = jsonString(model, "type", "");
+        if (!type.isEmpty() && !"chat".equalsIgnoreCase(type)) {
+            return false;
+        }
+        JSONArray methods = GOOGLE.equals(protocol)
+            ? model.optJSONArray("supportedGenerationMethods")
+            : null;
+        if (methods == null) {
+            return true;
+        }
+        for (int index = 0; index < methods.length(); index++) {
+            if (methods.opt(index) instanceof String
+                && "generateContent".equalsIgnoreCase((String) methods.opt(index))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void applyExtraHeaders(
@@ -653,6 +702,11 @@ public final class ProviderWire {
             url = base.replace(":streamGenerateContent", ":" + method);
         } else if (base.contains(":generateContent")) {
             url = base.replace(":generateContent", ":" + method);
+        } else if (base.contains("/models/")) {
+            int models = base.indexOf("/models/");
+            int suffix = base.indexOf(':', models);
+            String prefix = suffix >= 0 ? base.substring(0, suffix) : base;
+            url = prefix + ":" + method;
         } else {
             String modelId = normalizeGoogleModelId(model);
             url = base + "/models/" + urlEncode(modelId) + ":" + method;

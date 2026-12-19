@@ -540,10 +540,10 @@ public final class SummaryRequestAssembler {
             maxTokens = ANTHROPIC_MAX_TOKENS;
         } else if (ProviderWire.OPENAI_RESPONSES.equals(protocol)) {
             stream = Boolean.FALSE;
-            maxTokens = ANTHROPIC_MAX_TOKENS;
+            maxTokens = null;
         } else if (ProviderWire.GOOGLE.equals(protocol)) {
             stream = null;
-            maxTokens = ANTHROPIC_MAX_TOKENS;
+            maxTokens = null;
         } else {
             throw new IllegalArgumentException("unsupported API protocol: " + protocol);
         }
