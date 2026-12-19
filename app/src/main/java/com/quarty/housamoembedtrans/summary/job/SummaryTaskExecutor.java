@@ -1,6 +1,6 @@
 package com.quarty.housamoembedtrans.summary.job;
 import com.quarty.housamoembedtrans.provider.ApiConcurrencyGate;
-import com.quarty.housamoembedtrans.provider.OpenCodeSession;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.summary.request.SummaryRequestAssembler;
@@ -874,7 +874,7 @@ public final class SummaryTaskExecutor {
                     JSONObject providerResponse = transport.send(
                         snapshot.config,
                         frozenBody,
-                        OpenCodeSession.summaryTask(requestId)
+                        ProviderSession.summaryTask(requestId)
                     );
                     providerSummary = SummaryResultValidator
                         .fromSchema(snapshot.summarySchema)

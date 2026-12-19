@@ -4,7 +4,7 @@ import com.quarty.housamoembedtrans.context.history.HistoryPayload;
 import com.quarty.housamoembedtrans.context.history.HistoryResolution;
 import com.quarty.housamoembedtrans.context.history.HistoryResolver;
 import com.quarty.housamoembedtrans.provider.ApiConcurrencyGate;
-import com.quarty.housamoembedtrans.provider.OpenCodeSession;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.PreparedApiRequest;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
@@ -2610,7 +2610,7 @@ public final class TranslationTaskExecutor {
                         },
                         networkRetriesUsed + 1,
                         cancellation,
-                        OpenCodeSession.translationTask(requestId)
+                        ProviderSession.translationTask(requestId)
                     );
                     synchronized (this) {
                         attempt.resultComplete = true;
@@ -3370,7 +3370,7 @@ public final class TranslationTaskExecutor {
                                 repairListener,
                                 networkRetriesUsed + 1,
                                 cancellation,
-                                OpenCodeSession.translationTask(requestId)
+                                ProviderSession.translationTask(requestId)
                             );
                             break;
                         } catch (Exception e) {

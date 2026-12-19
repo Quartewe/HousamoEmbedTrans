@@ -477,7 +477,7 @@ public final class TranslationApiClient {
                 ProviderWire.modelListHeaders(
                     normalizedProtocol,
                     key,
-                    OpenCodeSession.userAgent(BuildConfig.VERSION_NAME),
+                    ProviderSession.userAgent(BuildConfig.VERSION_NAME),
                     authStyle,
                     extraHeaders
                 )
@@ -1243,23 +1243,23 @@ public final class TranslationApiClient {
         Map<String, String> headers = ProviderWire.generationHeaders(
             config.getProtocol(),
             config.getApiKey(),
-            OpenCodeSession.userAgent(BuildConfig.VERSION_NAME),
+            ProviderSession.userAgent(BuildConfig.VERSION_NAME),
             anthropicThinkingBeta,
             config.getAuthStyle(),
             config.getExtraHeaders()
         );
-        String session = OpenCodeSession.sessionHeader(
-            OpenCodeSession.KIND_GENERATION,
+        String session = ProviderSession.sessionHeader(
+            ProviderSession.KIND_GENERATION,
             endpoint,
             taskScope
         );
         if (session != null) {
-            headers.put(OpenCodeSession.HEADER, session);
-        } else if (OpenCodeSession.isCommandCodeEndpoint(endpoint)
+            headers.put(ProviderSession.HEADER, session);
+        } else if (ProviderSession.isCommandCodeEndpoint(endpoint)
             && taskScope != null && !taskScope.isEmpty()) {
             headers.put(
-                OpenCodeSession.COMMAND_CODE_HEADER,
-                OpenCodeSession.idFor(taskScope)
+                ProviderSession.COMMAND_CODE_HEADER,
+                ProviderSession.idFor(taskScope)
             );
         }
         return headers;

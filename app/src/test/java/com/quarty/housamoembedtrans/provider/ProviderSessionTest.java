@@ -9,7 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-public class OpenCodeSessionTest {
+public class ProviderSessionTest {
     private static final String CHAT =
         "https://opencode.ai/inference/go/v1/chat/completions";
     private static final String RESPONSES =
@@ -23,16 +23,16 @@ public class OpenCodeSessionTest {
 
     @Test
     public void userAgentUsesTheAppNameAndVersion() {
-        assertEquals("HousamoEmbedTrans/1.2.3", OpenCodeSession.userAgent("1.2.3"));
-        assertEquals("HousamoEmbedTrans/1.0", OpenCodeSession.userAgent("  "));
-        assertEquals("HousamoEmbedTrans/1.0", OpenCodeSession.userAgent(null));
+        assertEquals("HousamoEmbedTrans/1.2.3", ProviderSession.userAgent("1.2.3"));
+        assertEquals("HousamoEmbedTrans/1.0", ProviderSession.userAgent("  "));
+        assertEquals("HousamoEmbedTrans/1.0", ProviderSession.userAgent(null));
     }
 
     @Test
     public void translationRetriesRepairsAndContinuationsShareOneId() {
-        String first = OpenCodeSession.idFor(OpenCodeSession.translationTask("job-7"));
-        String retry = OpenCodeSession.idFor(OpenCodeSession.translationTask("job-7"));
-        String repair = OpenCodeSession.idFor(OpenCodeSession.translationTask(" job-7 "));
+        String first = ProviderSession.idFor(ProviderSession.translationTask("job-7"));
+        String retry = ProviderSession.idFor(ProviderSession.translationTask("job-7"));
+        String repair = ProviderSession.idFor(ProviderSession.translationTask(" job-7 "));
         assertEquals(first, retry);
         assertEquals(first, repair);
         assertTrue(first.startsWith("het_"));
@@ -41,65 +41,65 @@ public class OpenCodeSessionTest {
 
     @Test
     public void anotherTaskAndASummaryDoNotShareTheTranslationId() {
-        String translation = OpenCodeSession.idFor(OpenCodeSession.translationTask("job-7"));
-        String other = OpenCodeSession.idFor(OpenCodeSession.translationTask("job-8"));
-        String summary = OpenCodeSession.idFor(OpenCodeSession.summaryTask("job-7"));
+        String translation = ProviderSession.idFor(ProviderSession.translationTask("job-7"));
+        String other = ProviderSession.idFor(ProviderSession.translationTask("job-8"));
+        String summary = ProviderSession.idFor(ProviderSession.summaryTask("job-7"));
         assertFalse(translation.equals(other));
         assertFalse(translation.equals(summary));
     }
 
     @Test
     public void sessionIdIsStableForTheSameScope() {
-        String scope = OpenCodeSession.translationTask("same");
-        assertEquals(OpenCodeSession.idFor(scope), OpenCodeSession.idFor(scope));
+        String scope = ProviderSession.translationTask("same");
+        assertEquals(ProviderSession.idFor(scope), ProviderSession.idFor(scope));
     }
 
     @Test
     public void autoDetectsGoGenerationPathsAndNotLookalikes() {
-        assertTrue(OpenCodeSession.isGoEndpoint(CHAT));
-        assertTrue(OpenCodeSession.isGoEndpoint(RESPONSES));
-        assertTrue(OpenCodeSession.isGoEndpoint(MESSAGES));
-        assertTrue(OpenCodeSession.isGoEndpoint(GEMINI));
-        assertTrue(OpenCodeSession.isGoEndpoint(
+        assertTrue(ProviderSession.isGoEndpoint(CHAT));
+        assertTrue(ProviderSession.isGoEndpoint(RESPONSES));
+        assertTrue(ProviderSession.isGoEndpoint(MESSAGES));
+        assertTrue(ProviderSession.isGoEndpoint(GEMINI));
+        assertTrue(ProviderSession.isGoEndpoint(
             "https://api.opencode.ai/inference/go/v1/chat/completions"
         ));
-        assertTrue(OpenCodeSession.isGoEndpoint("http://opencode.ai./zen/go"));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertTrue(ProviderSession.isGoEndpoint("http://opencode.ai./zen/go"));
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://opencode.ai/inference/google/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://opencode.ai/prefix/zen/go/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://opencode.ai/inference/goose/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://opencode.ai/go/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://api.openai.com/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint(
+        assertFalse(ProviderSession.isGoEndpoint(
             "https://example.com/inference/go/v1/chat/completions"
         ));
-        assertFalse(OpenCodeSession.isGoEndpoint("not a url"));
+        assertFalse(ProviderSession.isGoEndpoint("not a url"));
     }
 
     @Test
     public void generationRequestsToGoEndpointsSendTheSessionHeader() {
-        String header = OpenCodeSession.sessionHeader(
-            OpenCodeSession.KIND_GENERATION,
+        String header = ProviderSession.sessionHeader(
+            ProviderSession.KIND_GENERATION,
             CHAT,
-            OpenCodeSession.translationTask("job-7")
+            ProviderSession.translationTask("job-7")
         );
         assertEquals(
-            OpenCodeSession.idFor(OpenCodeSession.translationTask("job-7")),
+            ProviderSession.idFor(ProviderSession.translationTask("job-7")),
             header
         );
-        assertNull(OpenCodeSession.sessionHeader(
-            OpenCodeSession.KIND_GENERATION,
+        assertNull(ProviderSession.sessionHeader(
+            ProviderSession.KIND_GENERATION,
             "https://api.openai.com/v1/chat/completions",
-            OpenCodeSession.translationTask("job-7")
+            ProviderSession.translationTask("job-7")
         ));
     }
 
@@ -114,9 +114,13 @@ public class OpenCodeSessionTest {
             "secret",
             "rules"
         );
-        String scope = OpenCodeSession.translationTask("job-7");
-        assertTrue(OpenCodeSession.isCommandCodeEndpoint(
+        String scope = ProviderSession.translationTask("job-7");
+        assertTrue(ProviderSession.isCommandCodeEndpoint(
             "https://api.commandcode.ai/provider/v1/chat/completions"
+        ));
+        // Only the documented Command Code host is matched, not third-party relays.
+        assertFalse(ProviderSession.isCommandCodeEndpoint(
+            "https://relay.example.com/provider/v1/chat/completions"
         ));
 
         Map<String, String> commandCode = TranslationApiClient.generationHeaderMap(
@@ -125,9 +129,9 @@ public class OpenCodeSessionTest {
             "https://api.commandcode.ai/provider/v1/chat/completions",
             scope
         );
-        assertEquals(OpenCodeSession.idFor(scope),
-            commandCode.get(OpenCodeSession.COMMAND_CODE_HEADER));
-        assertFalse(commandCode.containsKey(OpenCodeSession.HEADER));
+        assertEquals(ProviderSession.idFor(scope),
+            commandCode.get(ProviderSession.COMMAND_CODE_HEADER));
+        assertFalse(commandCode.containsKey(ProviderSession.HEADER));
 
         Map<String, String> openCode = TranslationApiClient.generationHeaderMap(
             config,
@@ -135,26 +139,26 @@ public class OpenCodeSessionTest {
             CHAT,
             scope
         );
-        assertEquals(OpenCodeSession.idFor(scope), openCode.get(OpenCodeSession.HEADER));
-        assertFalse(openCode.containsKey(OpenCodeSession.COMMAND_CODE_HEADER));
+        assertEquals(ProviderSession.idFor(scope), openCode.get(ProviderSession.HEADER));
+        assertFalse(openCode.containsKey(ProviderSession.COMMAND_CODE_HEADER));
     }
 
     @Test
     public void modelListDecisionAndEmbeddingDoNotSendTheSessionHeader() {
-        assertNull(OpenCodeSession.sessionHeader(
-            OpenCodeSession.KIND_MODELS,
+        assertNull(ProviderSession.sessionHeader(
+            ProviderSession.KIND_MODELS,
             MODELS,
-            OpenCodeSession.translationTask("job-7")
+            ProviderSession.translationTask("job-7")
         ));
-        assertNull(OpenCodeSession.sessionHeader(
+        assertNull(ProviderSession.sessionHeader(
             "decision",
             "https://opencode.ai/inference/go/systemone/v1/systemone",
-            OpenCodeSession.translationTask("job-7")
+            ProviderSession.translationTask("job-7")
         ));
-        assertNull(OpenCodeSession.sessionHeader(
+        assertNull(ProviderSession.sessionHeader(
             "embedding",
             "https://opencode.ai/inference/go/openai/v1/embeddings",
-            OpenCodeSession.translationTask("job-7")
+            ProviderSession.translationTask("job-7")
         ));
     }
 

@@ -8,16 +8,16 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
 /**
- * OpenCode Go session identity for generation requests.
+ * Stable session identities and provider-specific generation headers.
  *
- * <p>Go returns HTTP 400 {@code MissingSessionID} unless a generation request
- * sends a real user agent and a stable {@code x-opencode-session}. The id is a
- * pure function of the task kind and request id, so retries, repairs and
- * continuation rounds of one translation reuse it. A summary with the same
- * request id does not. Decision, embedding and model-list calls do not send
- * the header.</p>
+ * <p>OpenCode Go requires a stable {@code x-opencode-session} header, while
+ * CommandCode provider endpoints use {@code CommandCode-Session-Id}. Session
+ * values are derived from task kind and request id, so retries, repairs and
+ * continuation rounds of one translation reuse the same value. Summaries with
+ * the same request id remain separate tasks. Decision, embedding and model-list
+ * calls do not receive generation session headers.</p>
  */
-public final class OpenCodeSession {
+public final class ProviderSession {
     public static final String HEADER = "x-opencode-session";
     public static final String COMMAND_CODE_HEADER = "CommandCode-Session-Id";
     public static final String KIND_GENERATION = "generation";
@@ -25,7 +25,7 @@ public final class OpenCodeSession {
 
     private static final String HASH_PREFIX = "het-opencode-session/v1\n";
 
-    private OpenCodeSession() {
+    private ProviderSession() {
         throw new AssertionError("No instances");
     }
 
@@ -37,7 +37,6 @@ public final class OpenCodeSession {
         }
         return "HousamoEmbedTrans/" + version;
     }
-
 
     /** Scope shared by the main translation, its retries, repairs and continuation rounds. */
     public static String translationTask(String requestId) {
@@ -55,7 +54,7 @@ public final class OpenCodeSession {
      */
     public static String idFor(String taskScope) {
         if (taskScope == null || taskScope.isEmpty()) {
-            throw new IllegalArgumentException("OpenCode session scope is required");
+            throw new IllegalArgumentException("provider session scope is required");
         }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -115,7 +114,7 @@ public final class OpenCodeSession {
     private static String scope(String kind, String requestId) {
         if (requestId == null || requestId.trim().isEmpty()) {
             throw new IllegalArgumentException(
-                "OpenCode session requires a task id"
+                "provider session requires a task id"
             );
         }
         return kind + "\n" + requestId.trim();
@@ -161,8 +160,7 @@ public final class OpenCodeSession {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         return "commandcode.ai".equals(normalized)
-            || normalized.endsWith(".commandcode.ai")
-            || "newapi.cocoabrew.cc".equals(normalized);
+            || normalized.endsWith(".commandcode.ai");
     }
 
     /** Returns the matched Go path prefix, or null. The character after the token must be a boundary. */

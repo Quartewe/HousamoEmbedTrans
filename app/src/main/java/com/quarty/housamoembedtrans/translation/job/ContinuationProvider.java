@@ -9,7 +9,7 @@ import android.util.Base64;
 import com.quarty.housamoembedtrans.continuation.ContinuationContent;
 import com.quarty.housamoembedtrans.continuation.ContinuationWriting;
 import com.quarty.housamoembedtrans.logging.Log;
-import com.quarty.housamoembedtrans.provider.OpenCodeSession;
+import com.quarty.housamoembedtrans.provider.ProviderSession;
 import com.quarty.housamoembedtrans.provider.TranslationApiClient;
 import com.quarty.housamoembedtrans.provider.TranslationConfig;
 import com.quarty.housamoembedtrans.storage.config.ConfigStore;
@@ -161,7 +161,7 @@ public final class ContinuationProvider {
                 response.append(delta);
             }
             @Override public void onStreamCompleted(String stopReason) { completed[0] = true; }
-        }, 1, handle, OpenCodeSession.translationTask(requestId));
+        }, 1, handle, ProviderSession.translationTask(requestId));
         if (!completed[0]) throw new TranslationApiClient.IncompleteResponseException("续写响应提前结束");
         return response.toString();
     }
